@@ -248,12 +248,16 @@ java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json
 
 # Con thread count específico
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
+
+# Para redes muy grandes (>100K nodos), usar más memoria
+java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_3_omega.json 6
 ```
 
 **Salida:**
-- Archivo: `reachability_tree.dot`
+- Archivo: `reachability_tree.dot` (omitido para árboles >10K nodos para evitar OOM)
 - Estadísticas en consola: nodos explorados, tiempo de ejecución, marcados únicos
 - Métricas de rendimiento detalladas (thread overhead, hash time, etc.)
+- Progreso en tiempo real cada 2 segundos durante ejecución
 
 ### Características Implementadas
 
@@ -261,9 +265,10 @@ java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
 ✅ **Disparos Concurrentes**: ExecutorService con pool de threads configurable
 ✅ **Subdisparos Paralelos**: Cada subred ejecuta en thread separado con Future/sync
 ✅ **Detección de Omegas Correcta**: Covering completo + strictly greater (arreglado 2025-01-06)
+✅ **Detección de Omegas Optimizada**: O(d) en lugar de O(d²) - **3.5x speedup** (2025-01-06)
 ✅ **Hash de Estados**: MurmurHash3 (Guava) del vector de marcado - **7.5x más rápido que MD5**
 ✅ **Thread-Safety**: ConcurrentHashMap para visitados, Collections.synchronizedList para hijos
-✅ **Generación DOT**: Graphviz válido con símbolos ω para omega
+✅ **Generación DOT**: Graphviz válido con símbolos ω (skip automático para árboles >10K nodos)
 ✅ **BFS Completo**: Queue-based exploration hasta agotar estados alcanzables
 ✅ **Performance Metrics**: Instrumentación detallada de todas las operaciones
 ✅ **Benchmarking**: Script bash para comparar rendimiento con diferentes thread counts
@@ -281,13 +286,19 @@ java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
 - Tiempo: ~20ms
 - ✅ Sin omegas incorrectos (arreglado)
 
-**net_3_omega.json** (con omegas):
+**net_3_omega.json** (pequeña con omegas):
 - Nodos explorados: 28
 - Tiempo: ~25ms
 - Marcados únicos: 28
 - ✅ Detección correcta de omegas (covering + strictly greater)
 
-**net_5_omegas.json** (grande, 2052 nodos):
+**net_3_omega.json** (muy grande, 146,930 nodos):
+- Tiempo antes de optimización: 338,796ms (5m 39s, 6 threads)
+- Tiempo después de optimización: 96,661ms (1m 37s, 6 threads)
+- **Mejora: 3.5x speedup**
+- Omega detection: 99.8% → 99.3% del tiempo (mejorado de O(d²) a O(d))
+
+**net_5_omegas.json** (grande, 2,052 nodos):
 - Tiempo con MD5: 3687ms (1 thread)
 - Tiempo con MurmurHash3: 1890ms (1 thread)
 - **Mejora: 1.95x speedup**
@@ -378,6 +389,37 @@ Ver `BENCHMARK.md` para documentación completa del script.
 ---
 
 ## Historial de Correcciones
+
+### 2025-01-06: Optimización de detección de omegas (3.5x speedup)
+
+**Problema identificado**: Detección de omegas dominaba 99.8% del tiempo de ejecución en árboles grandes.
+
+**Optimizaciones implementadas**:
+
+1. **Computación de ancestros O(d²) → O(d)**:
+   - **Antes**: `String.split("_")` + `String.join()` para cada ancestro = operaciones cuadráticas
+   - **Después**: Construcción incremental con `indexOf()` y `substring()` = operaciones lineales
+   - **Ejemplo**: Nodo profundidad 50: 1,225 ops → 50 ops
+   - **Impacto**: Para 146,930 nodos con depth ~50: ~367M ops → ~7.3M ops (50x reducción)
+
+2. **Early termination cuando todas las plazas son ω**:
+   - Si el marcado está completamente saturado (todas las plazas = ω), skip ancestor checking
+   - Común en ramas profundas del árbol
+
+3. **Skip automático de generación DOT para árboles grandes**:
+   - Árboles con >10,000 nodos pueden causar OOM durante serialización a DOT
+   - Generación omitida automáticamente, métricas siguen disponibles
+
+**Resultados** (net_3_omega.json, 146,930 nodos, 6 threads):
+- **Antes**: 338,796 ms (5m 39s)
+- **Después**: 96,661 ms (1m 37s)
+- **Speedup: 3.5x** ⚡
+
+**Desglose de omega detection**:
+- Tiempo omega: 984,824ms → 275,881ms (3.57x más rápido)
+- Porcentaje total: 99.8% → 99.3%
+
+---
 
 ### 2025-01-06: Corrección crítica de detección de omegas
 

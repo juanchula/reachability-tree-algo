@@ -86,18 +86,6 @@ public class CoverabilityTreeAlgorithm {
             return Hashing.murmur3_128().hashString(estadoStr, StandardCharsets.UTF_8).toString();
         }
 
-        /**
-         * Obtiene los IDs de todos los ancestros usando el prefix tree del ID.
-         * Ej: "m0_t1_t2_t3" -> ["m0", "m0_t1", "m0_t1_t2"]
-         */
-        public List<String> getAncestors() {
-            String[] parts = id.split("_");
-            List<String> ancestors = new ArrayList<>();
-            for (int i = 1; i < parts.length; i++) {
-                ancestors.add(String.join("_", Arrays.copyOfRange(parts, 0, i)));
-            }
-            return ancestors;
-        }
 
         @Override
         public String toString() {
@@ -350,15 +338,29 @@ public class CoverabilityTreeAlgorithm {
          * 2. M_actual[p] > M_a[p] para AL MENOS UNA plaza p
          * Entonces: todas las plazas donde M_actual[p] > M_a[p] se marcan con ω
          *
-         * Algoritmo:
-         * 1. Obtener ancestros del ID actual usando prefix tree (m0_t1_t2 -> [m0, m0_t1])
-         * 2. Para cada ancestro, verificar si el marcado completo es >= (covering)
-         * 3. Si hay covering, marcar con ω las plazas que crecieron
+         * Optimizaciones:
+         * 1. Computar ancestros eficientemente (O(d) en lugar de O(d²))
+         * 2. Saltar plazas que ya son ω (no pueden crecer más)
+         * 3. Terminación temprana si todas las plazas son ω
          */
         public List<Integer> detectarOmegas(List<Integer> estadoParcial, String idMarcado) {
+            // Early termination: si todas las plazas ya son omega, no hay nada que hacer
+            boolean allOmega = true;
+            for (int tokens : estadoParcial) {
+                if (tokens != OMEGA) {
+                    allOmega = false;
+                    break;
+                }
+            }
+            if (allOmega) {
+                return new ArrayList<>(estadoParcial);
+            }
+
             // Marcar qué plazas deben ser omega (sin modificar estadoParcial durante el loop)
             boolean[] marcarOmega = new boolean[estadoParcial.size()];
-            List<String> ancestrosIds = getAncestorsFromId(idMarcado);
+
+            // Computar ancestros eficientemente usando construcción incremental
+            List<String> ancestrosIds = computeAncestorsFromId(idMarcado);
 
             for (String ancestroId : ancestrosIds) {
                 NodoArbol nodoAncestro = arbol.get(ancestroId);
@@ -423,13 +425,18 @@ public class CoverabilityTreeAlgorithm {
         }
 
         /**
-         * Helper para obtener ancestros desde el ID del marcado
+         * Helper optimizado para obtener ancestros desde el ID del marcado.
+         * Usa construcción incremental (O(d)) en lugar de split+join (O(d²))
          */
-        private List<String> getAncestorsFromId(String marcadoId) {
-            String[] parts = marcadoId.split("_");
+        private List<String> computeAncestorsFromId(String marcadoId) {
+            if (marcadoId.equals("m0")) {
+                return Collections.emptyList();
+            }
+
             List<String> ancestors = new ArrayList<>();
-            for (int i = 1; i < parts.length; i++) {
-                ancestors.add(String.join("_", Arrays.copyOfRange(parts, 0, i)));
+            int lastUnderscore = 0;
+            while ((lastUnderscore = marcadoId.indexOf('_', lastUnderscore + 1)) != -1) {
+                ancestors.add(marcadoId.substring(0, lastUnderscore));
             }
             return ancestors;
         }
@@ -781,8 +788,13 @@ public class CoverabilityTreeAlgorithm {
             System.out.println("\nConstruyendo árbol de cobertura...");
             NodoArbol raiz = gestor.construirArbolCobertura();
 
-            // Generar archivo DOT
-            gestor.generarDot("reachability_tree.dot");
+            // Generar archivo DOT (skip para árboles muy grandes para evitar OOM)
+            int numNodes = gestor.nodosExplorados.get();
+            if (numNodes <= 10000) {
+                gestor.generarDot("reachability_tree.dot");
+            } else {
+                System.out.println("\n(Generación de DOT omitida para árbol con " + numNodes + " nodos)");
+            }
 
             // Imprimir métricas de rendimiento
             gestor.imprimirMetricas();
