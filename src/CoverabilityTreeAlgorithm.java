@@ -164,6 +164,10 @@ public class CoverabilityTreeAlgorithm {
         long tiempoInicio;
 
         public GestorDisparos(JsonNode jsonData) {
+            this(jsonData, Runtime.getRuntime().availableProcessors() * 2);
+        }
+
+        public GestorDisparos(JsonNode jsonData, int numThreads) {
             // Leer datos de entrada
             ArrayNode m0Array = (ArrayNode) jsonData.get("M0");
             this.M0 = new ArrayList<>();
@@ -244,9 +248,8 @@ public class CoverabilityTreeAlgorithm {
             arbol = new ConcurrentHashMap<>();
             visitados = new ConcurrentHashMap<>();
 
-            // Pool de threads: núm. cores × 2
-            int numWorkers = Runtime.getRuntime().availableProcessors() * 2;
-            threadPool = Executors.newFixedThreadPool(numWorkers);
+            // Pool de threads: configurable
+            threadPool = Executors.newFixedThreadPool(numThreads);
 
             nodosExplorados = new AtomicInteger(0);
         }
@@ -569,8 +572,10 @@ public class CoverabilityTreeAlgorithm {
     public static void main(String[] args) {
         // Leer archivo de entrada
         String inputFile = args.length > 0 ? args[0] : "nets/net_1.json";
+        int numThreads = args.length > 1 ? Integer.parseInt(args[1]) : Runtime.getRuntime().availableProcessors() * 2;
 
         System.out.println("Leyendo red de Petri desde: " + inputFile);
+        System.out.println("Número de threads: " + numThreads);
 
         try {
             // Parsear JSON
@@ -578,7 +583,7 @@ public class CoverabilityTreeAlgorithm {
             JsonNode jsonData = mapper.readTree(new File(inputFile));
 
             // Crear gestor y construir árbol
-            GestorDisparos gestor = new GestorDisparos(jsonData);
+            GestorDisparos gestor = new GestorDisparos(jsonData, numThreads);
 
             System.out.println("\nConstruyendo árbol de cobertura...");
             NodoArbol raiz = gestor.construirArbolCobertura();
