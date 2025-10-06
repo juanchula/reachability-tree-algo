@@ -407,24 +407,37 @@ public class CoverabilityTreeAlgorithm {
                 return null;
             }
 
-            // Ejecutar subdisparos en paralelo usando ExecutorService
-            long t0 = System.nanoTime();
-            List<Future<Map<Integer, Integer>>> futures = new ArrayList<>();
-            for (Subred subred : subredesAfectadas) {
-                Future<Map<Integer, Integer>> future = threadPool.submit(() ->
-                    ejecutarSubdisparo(subred, trans, marcado)
-                );
-                futures.add(future);
-            }
-            timeThreadSubmit.addAndGet(System.nanoTime() - t0);
-
-            // Sincronizar: esperar a que todos los subdisparos terminen
-            long t1 = System.nanoTime();
+            // Threshold: solo usar threads si hay suficientes subredes
+            // para justificar el overhead de sincronización
             List<Map<Integer, Integer>> resultados = new ArrayList<>();
-            for (Future<Map<Integer, Integer>> future : futures) {
-                resultados.add(future.get());
+            final int THRESHOLD_SUBREDES = 4;
+
+            if (subredesAfectadas.size() < THRESHOLD_SUBREDES) {
+                // Ejecución secuencial para evitar overhead
+                long t0 = System.nanoTime();
+                for (Subred subred : subredesAfectadas) {
+                    resultados.add(ejecutarSubdisparo(subred, trans, marcado));
+                }
+                timeSubfiring.addAndGet(System.nanoTime() - t0);
+            } else {
+                // Ejecución paralela para trabajo grande
+                long t0 = System.nanoTime();
+                List<Future<Map<Integer, Integer>>> futures = new ArrayList<>();
+                for (Subred subred : subredesAfectadas) {
+                    Future<Map<Integer, Integer>> future = threadPool.submit(() ->
+                        ejecutarSubdisparo(subred, trans, marcado)
+                    );
+                    futures.add(future);
+                }
+                timeThreadSubmit.addAndGet(System.nanoTime() - t0);
+
+                // Sincronizar: esperar a que todos los subdisparos terminen
+                long t1 = System.nanoTime();
+                for (Future<Map<Integer, Integer>> future : futures) {
+                    resultados.add(future.get());
+                }
+                timeThreadSync.addAndGet(System.nanoTime() - t1);
             }
-            timeThreadSync.addAndGet(System.nanoTime() - t1);
 
             // Fusionar resultados parciales
             long t2 = System.nanoTime();
