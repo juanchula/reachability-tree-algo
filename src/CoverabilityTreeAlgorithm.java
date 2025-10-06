@@ -396,6 +396,15 @@ public class CoverabilityTreeAlgorithm {
          * Retorna el NodoArbol generado, o null si el marcado ya fue visitado.
          */
         public NodoArbol dispararTransicion(Transicion trans, Marcado marcado) throws Exception {
+            return dispararTransicionInterno(trans, marcado, true);
+        }
+
+        /**
+         * Versión interna que permite controlar si se usa paralelismo para subredes.
+         *
+         * @param permitirParaleloSubredes Si es false, siempre ejecuta subredes secuencialmente
+         */
+        private NodoArbol dispararTransicionInterno(Transicion trans, Marcado marcado, boolean permitirParaleloSubredes) throws Exception {
             // Nuevo ID del marcado: padre_id + _t{trans_id}
             String nuevoId = marcado.id + "_t" + trans.id;
 
@@ -412,7 +421,7 @@ public class CoverabilityTreeAlgorithm {
             List<Map<Integer, Integer>> resultados = new ArrayList<>();
             final int THRESHOLD_SUBREDES = 4;
 
-            if (subredesAfectadas.size() < THRESHOLD_SUBREDES) {
+            if (!permitirParaleloSubredes || subredesAfectadas.size() < THRESHOLD_SUBREDES) {
                 // Ejecución secuencial para evitar overhead
                 long t0 = System.nanoTime();
                 for (Subred subred : subredesAfectadas) {
@@ -511,13 +520,42 @@ public class CoverabilityTreeAlgorithm {
                 // Encontrar transiciones sensibilizadas
                 List<Transicion> transSensibilizadas = transicionesSensibilizadas(marcadoActual);
 
-                // Disparar cada transición sensibilizada
-                for (Transicion trans : transSensibilizadas) {
-                    NodoArbol nuevoNodo = dispararTransicion(trans, marcadoActual);
+                // Coarse-grained parallelism: ejecutar transiciones en paralelo
+                // Solo usar threads si hay suficientes transiciones para justificar overhead
+                final int THRESHOLD_TRANSICIONES = 3;
 
-                    // Si se creó un nuevo nodo (no visitado antes), agregarlo a la cola
-                    if (nuevoNodo != null) {
-                        cola.add(nuevoNodo.marcado);
+                if (transSensibilizadas.size() < THRESHOLD_TRANSICIONES) {
+                    // Ejecución secuencial para pocas transiciones
+                    for (Transicion trans : transSensibilizadas) {
+                        NodoArbol nuevoNodo = dispararTransicion(trans, marcadoActual);
+
+                        // Si se creó un nuevo nodo (no visitado antes), agregarlo a la cola
+                        if (nuevoNodo != null) {
+                            cola.add(nuevoNodo.marcado);
+                        }
+                    }
+                } else {
+                    // Ejecución paralela para múltiples transiciones
+                    List<Future<NodoArbol>> futures = new ArrayList<>();
+                    for (Transicion trans : transSensibilizadas) {
+                        final Transicion transFinal = trans;
+                        final Marcado marcadoFinal = marcadoActual;
+                        futures.add(threadPool.submit(() -> {
+                            try {
+                                // Ejecutar subredes secuencialmente para evitar nested parallelism
+                                return dispararTransicionInterno(transFinal, marcadoFinal, false);
+                            } catch (Exception e) {
+                                throw new RuntimeException(e);
+                            }
+                        }));
+                    }
+
+                    // Recolectar resultados
+                    for (Future<NodoArbol> future : futures) {
+                        NodoArbol nuevoNodo = future.get();
+                        if (nuevoNodo != null) {
+                            cola.add(nuevoNodo.marcado);
+                        }
                     }
                 }
             }

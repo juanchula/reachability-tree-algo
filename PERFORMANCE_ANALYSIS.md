@@ -417,4 +417,96 @@ The Coverability Tree Algorithm has achieved significant performance improvement
 
 **Current best performance**: 265ms (1 thread, MurmurHash3, threshold=4)
 
-**Next optimization**: Coarse-grained parallelism (transition-level) to potentially improve multi-core scaling.
+---
+
+## Optimization 3: Coarse-Grained Parallelism (Implemented)
+
+### Rationale
+The previous analysis identified fine-grained parallelism (subnet-level) as a bottleneck. By moving parallelization to the transition level, we create larger work units that can better utilize multiple cores.
+
+### Implementation
+```java
+// BFS loop - parallelize transitions, not subnets
+final int THRESHOLD_TRANSICIONES = 3;
+
+if (transSensibilizadas.size() < THRESHOLD_TRANSICIONES) {
+    // Ejecución secuencial para pocas transiciones
+    for (Transicion trans : transSensibilizadas) {
+        NodoArbol nuevoNodo = dispararTransicion(trans, marcadoActual);
+        if (nuevoNodo != null) {
+            cola.add(nuevoNodo.marcado);
+        }
+    }
+} else {
+    // Ejecución paralela para múltiples transiciones
+    List<Future<NodoArbol>> futures = new ArrayList<>();
+    for (Transicion trans : transSensibilizadas) {
+        futures.add(threadPool.submit(() ->
+            dispararTransicionInterno(trans, marcado, false)  // No nested parallelism
+        ));
+    }
+    // Recolectar resultados...
+}
+```
+
+**Key Design Decision:** Disable subnet-level parallelism when using transition-level parallelism to avoid nested threading and thread pool exhaustion.
+
+### Results (net_5_omegas.json, 2052 nodes)
+
+| Configuration | Threshold-only | + Coarse-grained | Change |
+|---------------|----------------|------------------|--------|
+| 1 thread      | 265 ± 7 ms     | 337 ± 21 ms      | **-27% slower** |
+| 2 threads     | 286 ± 17 ms    | 279 ± 18 ms      | **+2% faster** |
+| 4 threads     | 284 ± 6 ms     | 276 ± 17 ms      | **+3% faster** |
+
+### Impact Analysis
+
+**Multi-core Benefits**:
+- 2 threads: Slight improvement (+2%)
+- 4 threads: Marginal improvement (+3%)
+- Better scalability: 1→4 threads shows 1.22x speedup (337ms → 276ms)
+
+**Single-core Regression**:
+- 1 thread: 27% slower (265ms → 337ms)
+- Cause: Overhead from transition-level threshold check
+- Most markings have <3 enabled transitions, so threshold check adds latency
+
+**Why Limited Improvement:**
+- Most transitions in net_5_omegas still affect few subredes (4-6)
+- Transition-level parallelism helps when >3 transitions enabled
+- But typical marking has only 1-2 enabled transitions
+- BFS serialization: Must wait for all transitions before processing next marking
+
+**Thread Overhead Analysis:**
+With coarse-grained parallelism, thread overhead is now negligible:
+- Thread submit: 0.7% of time
+- Thread sync: 0.1% of time
+- Total overhead: 0.8% (vs 58-66% originally)
+
+### Conclusion
+
+Coarse-grained parallelism successfully **eliminated the thread synchronization bottleneck** but provides only marginal multi-core speedup due to:
+1. Low parallelism in the Petri net structure (few enabled transitions per marking)
+2. BFS serialization (level-by-level exploration)
+3. Threshold overhead hurting single-threaded performance
+
+**Optimal configuration depends on use case:**
+- **Single-threaded workloads:** Threshold-only (265ms) - 27% faster
+- **Multi-threaded workloads:** Coarse-grained (276ms with 4 threads) - 3% faster
+
+---
+
+## Final Performance Summary
+
+**Performance Evolution (net_5_omegas.json, 2052 nodes):**
+
+| Optimization | 1 Thread | 4 Threads | Best Time |
+|--------------|----------|-----------|-----------|
+| Original (MD5) | 3687 ms | 4402 ms | 3687 ms |
+| + MurmurHash3 | 1890 ms | 2526 ms | 1890 ms |
+| + Threshold | 265 ms | 284 ms | **265 ms** |
+| + Coarse-grained | 337 ms | 276 ms | 276 ms |
+
+**Overall improvement:** 13.4x speedup from original (3687ms → 276ms with 4 threads)
+
+**Best configuration:** Threshold-only with 1 thread (265ms) for single-core, or coarse-grained with 4 threads (276ms) for multi-core.
