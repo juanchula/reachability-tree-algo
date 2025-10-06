@@ -85,10 +85,17 @@ Para cada marcado M en la cola:
 
 ### 3. Detección de Omegas
 
-Usar el identificador de marcado como prefix tree:
-- `m0_t1_t2_t3` tiene ancestros: `m0`, `m0_t1`, `m0_t1_t2`
-- Comparar marcado actual con cada ancestro
-- Si `M_actual[p] > M_ancestro[p]` en el mismo camino → `M_actual[p] = ω`
+**Regla correcta**: Para cada ancestro `M_a` en el camino, si:
+1. `M_actual[p] >= M_a[p]` para TODAS las plazas p (covering completo), Y
+2. `M_actual[p] > M_a[p]` para AL MENOS UNA plaza p (strictly greater)
+
+Entonces: todas las plazas donde `M_actual[p] > M_a[p]` se marcan con ω
+
+**Implementación**:
+- Usar el identificador de marcado como prefix tree: `m0_t1_t2_t3` tiene ancestros `m0`, `m0_t1`, `m0_t1_t2`
+- Para cada ancestro, verificar si hay covering completo + strictly greater
+- Acumular marcas de omega en un array booleano (sin modificar el marcado durante el loop)
+- Aplicar todas las marcas de omega al final (evita contaminar comparaciones subsiguientes)
 
 ### 4. Sincronización
 
@@ -154,8 +161,9 @@ class GestorDisparos {
 
 ### Paralelismo
 - Usar ThreadPoolExecutor con tamaño fijo (núm. cores × 2)
-- Cada subdisparo es una tarea independiente
-- Barrier/CountDownLatch para sincronización
+- **Coarse-grained parallelism**: paralelizar a nivel de transiciones, no subfirings
+- Threshold-based: solo usar threads si hay suficientes transiciones/subredes
+- **Thread-safe collections**: `Collections.synchronizedList()` para lista de hijos de nodos
 
 ### Detección de Ciclos
 - Hash basado en el **estado de tokens**, no en el id del marcado
@@ -170,6 +178,11 @@ class GestorDisparos {
 - Recorrer el árbol desde la raíz
 - Crear nodos con label mostrando el vector de marcado
 - Crear aristas con label mostrando la transición disparada
+
+### Feedback de Progreso
+- Mostrar actualizaciones cada 2 segundos durante la ejecución
+- Métricas: nodos explorados, tamaño de cola, velocidad (nodos/s)
+- Útil para redes grandes que tardan varios segundos o minutos
 
 ## Ejemplo de Ejecución
 
@@ -247,13 +260,14 @@ java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
 ✅ **Parsing JSON**: Jackson Databind para leer M0, I_minus, I_plus, subnet_definitions
 ✅ **Disparos Concurrentes**: ExecutorService con pool de threads configurable
 ✅ **Subdisparos Paralelos**: Cada subred ejecuta en thread separado con Future/sync
-✅ **Detección de Omegas**: Prefix tree de IDs + comparación con ancestros
+✅ **Detección de Omegas Correcta**: Covering completo + strictly greater (arreglado 2025-01-06)
 ✅ **Hash de Estados**: MurmurHash3 (Guava) del vector de marcado - **7.5x más rápido que MD5**
-✅ **Thread-Safety**: ConcurrentHashMap para visitados, AtomicInteger para contadores
+✅ **Thread-Safety**: ConcurrentHashMap para visitados, Collections.synchronizedList para hijos
 ✅ **Generación DOT**: Graphviz válido con símbolos ω para omega
 ✅ **BFS Completo**: Queue-based exploration hasta agotar estados alcanzables
 ✅ **Performance Metrics**: Instrumentación detallada de todas las operaciones
 ✅ **Benchmarking**: Script bash para comparar rendimiento con diferentes thread counts
+✅ **Progress Feedback**: Actualizaciones periódicas durante ejecución larga
 
 ### Resultados de Testing
 
@@ -262,11 +276,16 @@ java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
 - Tiempo: ~50ms
 - Marcados únicos: 12
 
+**net_2.json** (mediana):
+- Nodos explorados: 22
+- Tiempo: ~20ms
+- ✅ Sin omegas incorrectos (arreglado)
+
 **net_3_omega.json** (con omegas):
-- Nodos explorados: 20
-- Tiempo: ~65ms
-- Marcados únicos: 20
-- ✅ Detección correcta de omegas
+- Nodos explorados: 28
+- Tiempo: ~25ms
+- Marcados únicos: 28
+- ✅ Detección correcta de omegas (covering + strictly greater)
 
 **net_5_omegas.json** (grande, 2052 nodos):
 - Tiempo con MD5: 3687ms (1 thread)
@@ -355,4 +374,36 @@ Para ejecutar benchmarks comparativos:
 ```
 
 Ver `BENCHMARK.md` para documentación completa del script.
+
+---
+
+## Historial de Correcciones
+
+### 2025-01-06: Corrección crítica de detección de omegas
+
+**Problema identificado**: La detección de omegas era incorrecta, marcando plazas con ω cuando NO debían serlo.
+
+**Bugs corregidos**:
+
+1. **Covering incompleto** (línea 370):
+   - **Anterior**: `if (M_actual[p] > M_ancestro[p])` → marcar `M_actual[p] = ω`
+   - **Problema**: Marcaba omega por plaza individual, sin verificar que TODO el marcado fuera >= ancestro
+   - **Ejemplo fallido**: `m0=[1,0,0,...]` → `m0_t0=[0,1,0,...]` marcaba incorrectamente `[0,ω,0,...]`
+   - **Correcto**: Verificar que `M_actual >= M_ancestro` (componente a componente) antes de marcar omegas
+
+2. **Modificación in-place contamina comparaciones** (línea 359):
+   - **Anterior**: Modificar `estadoFinal` durante el loop sobre ancestros
+   - **Problema**: Al marcar place[7]=ω en iteración 1, la iteración 2 ve ω en lugar del valor original
+   - **Correcto**: Usar `boolean[] marcarOmega` para acumular marcas sin modificar el estado
+
+3. **Race condition en lista de hijos** (línea 126):
+   - **Anterior**: `this.hijos = new ArrayList<>()`
+   - **Problema**: `ArrayIndexOutOfBoundsException` con 4+ threads (coarse-grained parallelism)
+   - **Correcto**: `Collections.synchronizedList(new ArrayList<>())`
+
+**Impacto**: Ahora el algoritmo produce árboles de cobertura correctos, validados contra software de terceros.
+
+**Validación**:
+- `net_2.json`: 22 nodos (antes: 12 con omegas incorrectos)
+- `net_3_omega.json`: 28 nodos con omegas solo donde corresponde
 ```

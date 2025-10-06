@@ -122,7 +122,8 @@ public class CoverabilityTreeAlgorithm {
             this.marcado = marcado;
             this.padre = padre;
             this.transicionDesdePadre = transicionDesdePadre;
-            this.hijos = new ArrayList<>();
+            // Thread-safe list para evitar ArrayIndexOutOfBoundsException en acceso concurrente
+            this.hijos = Collections.synchronizedList(new ArrayList<>());
         }
 
         @Override
@@ -344,33 +345,77 @@ public class CoverabilityTreeAlgorithm {
         /**
          * Detecta y establece omegas comparando con los marcados ancestros.
          *
+         * Regla correcta: Para cada ancestro M_a, si:
+         * 1. M_actual[p] >= M_a[p] para TODAS las plazas p (componente a componente), Y
+         * 2. M_actual[p] > M_a[p] para AL MENOS UNA plaza p
+         * Entonces: todas las plazas donde M_actual[p] > M_a[p] se marcan con ω
+         *
          * Algoritmo:
          * 1. Obtener ancestros del ID actual usando prefix tree (m0_t1_t2 -> [m0, m0_t1])
-         * 2. Para cada ancestro, comparar el estado
-         * 3. Si estado_actual[p] > estado_ancestro[p] en el mismo camino -> estado_actual[p] = ω
+         * 2. Para cada ancestro, verificar si el marcado completo es >= (covering)
+         * 3. Si hay covering, marcar con ω las plazas que crecieron
          */
         public List<Integer> detectarOmegas(List<Integer> estadoParcial, String idMarcado) {
-            List<Integer> estadoFinal = new ArrayList<>(estadoParcial);
+            // Marcar qué plazas deben ser omega (sin modificar estadoParcial durante el loop)
+            boolean[] marcarOmega = new boolean[estadoParcial.size()];
             List<String> ancestrosIds = getAncestorsFromId(idMarcado);
 
             for (String ancestroId : ancestrosIds) {
                 NodoArbol nodoAncestro = arbol.get(ancestroId);
                 if (nodoAncestro != null) {
                     Marcado ancestroMarcado = nodoAncestro.marcado;
-                    for (int pId = 0; pId < estadoFinal.size(); pId++) {
-                        // Solo comparar si no es ya omega
-                        if (estadoFinal.get(pId) != OMEGA) {
-                            int ancestroTokens = ancestroMarcado.estado.get(pId);
-                            // Si el ancestro tiene omega, heredamos omega
-                            if (ancestroTokens == OMEGA) {
-                                estadoFinal.set(pId, OMEGA);
+
+                    // Paso 1: Verificar si estadoParcial >= ancestroMarcado (componente a componente)
+                    boolean isCovering = true;
+                    boolean hasStrictlyGreater = false;
+
+                    for (int pId = 0; pId < estadoParcial.size(); pId++) {
+                        int currentTokens = estadoParcial.get(pId);
+                        int ancestorTokens = ancestroMarcado.estado.get(pId);
+
+                        // Manejar omegas: ω >= cualquier valor, y ω == ω
+                        if (ancestorTokens == OMEGA) {
+                            if (currentTokens != OMEGA) {
+                                isCovering = false;
+                                break;
                             }
-                            // Si tenemos más tokens que el ancestro -> omega (crecimiento)
-                            else if (estadoFinal.get(pId) > ancestroTokens) {
-                                estadoFinal.set(pId, OMEGA);
+                            // Si ambos son omega, continuar (no cuenta como strictly greater)
+                        } else if (currentTokens == OMEGA) {
+                            // Current es omega, ancestor no -> automatically covering y strictly greater
+                            hasStrictlyGreater = true;
+                        } else {
+                            // Ambos son valores finitos
+                            if (currentTokens < ancestorTokens) {
+                                isCovering = false;
+                                break;
+                            } else if (currentTokens > ancestorTokens) {
+                                hasStrictlyGreater = true;
                             }
                         }
                     }
+
+                    // Paso 2: Si hay covering + strictly greater, marcar omegas
+                    if (isCovering && hasStrictlyGreater) {
+                        for (int pId = 0; pId < estadoParcial.size(); pId++) {
+                            int currentTokens = estadoParcial.get(pId);
+                            int ancestorTokens = ancestroMarcado.estado.get(pId);
+
+                            // Marcar omega solo donde hay crecimiento estricto con valores finitos
+                            // (Si el ancestro ya tiene omega, no puede haber crecimiento)
+                            if (currentTokens != OMEGA && ancestorTokens != OMEGA &&
+                                currentTokens > ancestorTokens) {
+                                marcarOmega[pId] = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Aplicar las marcas de omega
+            List<Integer> estadoFinal = new ArrayList<>(estadoParcial);
+            for (int pId = 0; pId < estadoFinal.size(); pId++) {
+                if (marcarOmega[pId]) {
+                    estadoFinal.set(pId, OMEGA);
                 }
             }
 
@@ -514,8 +559,31 @@ public class CoverabilityTreeAlgorithm {
             Queue<Marcado> cola = new LinkedList<>();
             cola.add(marcadoInicial);
 
+            // Variables para feedback de progreso
+            long lastProgressTime = System.currentTimeMillis();
+            final long PROGRESS_INTERVAL_MS = 2000; // Mostrar progreso cada 2 segundos
+            int lastReportedNodes = 0;
+
             while (!cola.isEmpty()) {
                 Marcado marcadoActual = cola.poll();
+
+                // Mostrar progreso periódicamente
+                long currentTime = System.currentTimeMillis();
+                if (currentTime - lastProgressTime >= PROGRESS_INTERVAL_MS) {
+                    int currentNodes = nodosExplorados.get();
+                    int queueSize = cola.size();
+                    long elapsedSeconds = (currentTime - tiempoInicio) / 1000;
+                    int nodesPerSecond = lastReportedNodes > 0
+                        ? (currentNodes - lastReportedNodes) * 1000 / (int)(currentTime - lastProgressTime)
+                        : 0;
+
+                    System.out.printf("\r[%ds] Nodos explorados: %d | Cola: %d | Velocidad: %d nodos/s",
+                        elapsedSeconds, currentNodes, queueSize, nodesPerSecond);
+                    System.out.flush();
+
+                    lastProgressTime = currentTime;
+                    lastReportedNodes = currentNodes;
+                }
 
                 // Encontrar transiciones sensibilizadas
                 List<Transicion> transSensibilizadas = transicionesSensibilizadas(marcadoActual);
@@ -559,6 +627,9 @@ public class CoverabilityTreeAlgorithm {
                     }
                 }
             }
+
+            // Limpiar línea de progreso
+            System.out.print("\r" + " ".repeat(80) + "\r");
 
             long tiempoTotal = System.currentTimeMillis() - tiempoInicio;
             System.out.println("\n=== Estadísticas ===");
@@ -621,45 +692,57 @@ public class CoverabilityTreeAlgorithm {
 
         /**
          * Imprime métricas de rendimiento detalladas
+         *
+         * NOTA: Los tiempos individuales son acumulativos entre todos los threads,
+         * por lo que pueden exceder el tiempo total (wall-clock) cuando hay paralelismo.
          */
         public void imprimirMetricas() {
             long totalTime = System.currentTimeMillis() - tiempoInicio;
+            long totalTimeNs = totalTime * 1_000_000;
 
             System.out.println("\n=== Métricas de Rendimiento ===");
-            System.out.printf("Tiempo total: %d ms\n", totalTime);
+            System.out.printf("Tiempo total (wall-clock): %d ms\n", totalTime);
             System.out.printf("Nodos explorados: %d\n", nodosExplorados.get());
-            System.out.println("\nDesglose de tiempo (ms):");
-            System.out.printf("  Thread submit:    %6.2f ms (%.1f%%)\n",
-                timeThreadSubmit.get() / 1_000_000.0,
-                100.0 * timeThreadSubmit.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Thread sync:      %6.2f ms (%.1f%%)\n",
-                timeThreadSync.get() / 1_000_000.0,
-                100.0 * timeThreadSync.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Subfiring work:   %6.2f ms (%.1f%%)\n",
-                timeSubfiring.get() / 1_000_000.0,
-                100.0 * timeSubfiring.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Merge:            %6.2f ms (%.1f%%)\n",
-                timeMerge.get() / 1_000_000.0,
-                100.0 * timeMerge.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Omega detection:  %6.2f ms (%.1f%%)\n",
-                timeOmega.get() / 1_000_000.0,
-                100.0 * timeOmega.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Hash:             %6.2f ms (%.1f%%)\n",
-                timeHash.get() / 1_000_000.0,
-                100.0 * timeHash.get() / (totalTime * 1_000_000.0));
-            System.out.printf("  Visit check:      %6.2f ms (%.1f%%)\n",
-                timeVisitCheck.get() / 1_000_000.0,
-                100.0 * timeVisitCheck.get() / (totalTime * 1_000_000.0));
+            System.out.println("\nDesglose de tiempo acumulado por operación (ms):");
+            System.out.println("(Los tiempos pueden exceder el total debido al paralelismo)");
 
-            long overhead = timeThreadSubmit.get() + timeThreadSync.get();
-            long actualWork = timeSubfiring.get() + timeMerge.get() + timeOmega.get() + timeHash.get() + timeVisitCheck.get();
+            double submitMs = timeThreadSubmit.get() / 1_000_000.0;
+            double syncMs = timeThreadSync.get() / 1_000_000.0;
+            double subfiringMs = timeSubfiring.get() / 1_000_000.0;
+            double mergeMs = timeMerge.get() / 1_000_000.0;
+            double omegaMs = timeOmega.get() / 1_000_000.0;
+            double hashMs = timeHash.get() / 1_000_000.0;
+            double visitMs = timeVisitCheck.get() / 1_000_000.0;
+
+            double totalAccumulated = submitMs + syncMs + subfiringMs + mergeMs + omegaMs + hashMs + visitMs;
+
+            System.out.printf("  Thread submit:    %6.2f ms (%.1f%% del acumulado)\n",
+                submitMs, 100.0 * submitMs / totalAccumulated);
+            System.out.printf("  Thread sync:      %6.2f ms (%.1f%% del acumulado)\n",
+                syncMs, 100.0 * syncMs / totalAccumulated);
+            System.out.printf("  Subfiring work:   %6.2f ms (%.1f%% del acumulado)\n",
+                subfiringMs, 100.0 * subfiringMs / totalAccumulated);
+            System.out.printf("  Merge:            %6.2f ms (%.1f%% del acumulado)\n",
+                mergeMs, 100.0 * mergeMs / totalAccumulated);
+            System.out.printf("  Omega detection:  %6.2f ms (%.1f%% del acumulado)\n",
+                omegaMs, 100.0 * omegaMs / totalAccumulated);
+            System.out.printf("  Hash:             %6.2f ms (%.1f%% del acumulado)\n",
+                hashMs, 100.0 * hashMs / totalAccumulated);
+            System.out.printf("  Visit check:      %6.2f ms (%.1f%% del acumulado)\n",
+                visitMs, 100.0 * visitMs / totalAccumulated);
+
             System.out.printf("\nResumen:\n");
-            System.out.printf("  Overhead de threads:  %6.2f ms (%.1f%%)\n",
-                overhead / 1_000_000.0,
-                100.0 * overhead / (totalTime * 1_000_000.0));
-            System.out.printf("  Trabajo real:         %6.2f ms (%.1f%%)\n",
-                actualWork / 1_000_000.0,
-                100.0 * actualWork / (totalTime * 1_000_000.0));
+            System.out.printf("  Tiempo acumulado total:  %6.2f ms\n", totalAccumulated);
+            System.out.printf("  Tiempo wall-clock:       %6.2f ms\n", (double)totalTime);
+            System.out.printf("  Factor de paralelismo:   %.2fx (acumulado/wall-clock)\n",
+                totalAccumulated / totalTime);
+
+            double overhead = submitMs + syncMs;
+            double actualWork = subfiringMs + mergeMs + omegaMs + hashMs + visitMs;
+            System.out.printf("\n  Overhead de threads:     %6.2f ms (%.1f%% del acumulado)\n",
+                overhead, 100.0 * overhead / totalAccumulated);
+            System.out.printf("  Trabajo real:            %6.2f ms (%.1f%% del acumulado)\n",
+                actualWork, 100.0 * actualWork / totalAccumulated);
         }
 
         /**
