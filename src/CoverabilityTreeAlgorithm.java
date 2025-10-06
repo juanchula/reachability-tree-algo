@@ -1,11 +1,13 @@
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
+import com.google.common.hash.Hashing;
 import java.io.*;
 import java.nio.file.*;
-import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -77,20 +79,11 @@ public class CoverabilityTreeAlgorithm {
 
         /**
          * Genera hash del estado (no del id) para detectar marcados repetidos
+         * Usa MurmurHash3 (mucho más rápido que MD5)
          */
         public String hash() {
-            try {
-                MessageDigest md = MessageDigest.getInstance("MD5");
-                String estadoStr = estado.toString();
-                byte[] hashBytes = md.digest(estadoStr.getBytes());
-                StringBuilder sb = new StringBuilder();
-                for (byte b : hashBytes) {
-                    sb.append(String.format("%02x", b));
-                }
-                return sb.toString();
-            } catch (Exception e) {
-                return estado.toString(); // Fallback
-            }
+            String estadoStr = estado.toString();
+            return Hashing.murmur3_128().hashString(estadoStr, StandardCharsets.UTF_8).toString();
         }
 
         /**
@@ -162,6 +155,15 @@ public class CoverabilityTreeAlgorithm {
         // Estadísticas
         AtomicInteger nodosExplorados;
         long tiempoInicio;
+
+        // Performance metrics (in nanoseconds)
+        AtomicLong timeThreadSubmit = new AtomicLong(0);
+        AtomicLong timeThreadSync = new AtomicLong(0);
+        AtomicLong timeSubfiring = new AtomicLong(0);
+        AtomicLong timeMerge = new AtomicLong(0);
+        AtomicLong timeOmega = new AtomicLong(0);
+        AtomicLong timeHash = new AtomicLong(0);
+        AtomicLong timeVisitCheck = new AtomicLong(0);
 
         public GestorDisparos(JsonNode jsonData) {
             this(jsonData, Runtime.getRuntime().availableProcessors() * 2);
@@ -295,6 +297,7 @@ public class CoverabilityTreeAlgorithm {
          * IMPORTANTE: Solo procesa las plazas que pertenecen a esta subred.
          */
         public Map<Integer, Integer> ejecutarSubdisparo(Subred subred, Transicion trans, Marcado marcado) {
+            long t0 = System.nanoTime();
             Map<Integer, Integer> cambios = new HashMap<>();
 
             for (int plazaId : subred.placeIndices) {
@@ -317,6 +320,7 @@ public class CoverabilityTreeAlgorithm {
                 cambios.put(plazaId, nuevosTokens);
             }
 
+            timeSubfiring.addAndGet(System.nanoTime() - t0);
             return cambios;
         }
 
@@ -404,6 +408,7 @@ public class CoverabilityTreeAlgorithm {
             }
 
             // Ejecutar subdisparos en paralelo usando ExecutorService
+            long t0 = System.nanoTime();
             List<Future<Map<Integer, Integer>>> futures = new ArrayList<>();
             for (Subred subred : subredesAfectadas) {
                 Future<Map<Integer, Integer>> future = threadPool.submit(() ->
@@ -411,27 +416,38 @@ public class CoverabilityTreeAlgorithm {
                 );
                 futures.add(future);
             }
+            timeThreadSubmit.addAndGet(System.nanoTime() - t0);
 
             // Sincronizar: esperar a que todos los subdisparos terminen
+            long t1 = System.nanoTime();
             List<Map<Integer, Integer>> resultados = new ArrayList<>();
             for (Future<Map<Integer, Integer>> future : futures) {
                 resultados.add(future.get());
             }
+            timeThreadSync.addAndGet(System.nanoTime() - t1);
 
             // Fusionar resultados parciales
+            long t2 = System.nanoTime();
             List<Integer> estadoFusionado = fusionarResultados(resultados, marcado);
+            timeMerge.addAndGet(System.nanoTime() - t2);
 
             // Detectar omegas comparando con ancestros
+            long t3 = System.nanoTime();
             List<Integer> estadoFinal = detectarOmegas(estadoFusionado, nuevoId);
+            timeOmega.addAndGet(System.nanoTime() - t3);
 
             // Crear nuevo marcado
             Marcado nuevoMarcado = new Marcado(nuevoId, estadoFinal);
 
             // Verificar si ya fue visitado (usando hash del estado, no del id)
+            long t4 = System.nanoTime();
             String hashEstado = nuevoMarcado.hash();
+            timeHash.addAndGet(System.nanoTime() - t4);
 
             // Operación atómica: putIfAbsent
+            long t5 = System.nanoTime();
             Marcado anterior = visitados.putIfAbsent(hashEstado, nuevoMarcado);
+            timeVisitCheck.addAndGet(System.nanoTime() - t5);
             if (anterior != null) {
                 // Ya visitado, no agregar al árbol
                 return null;
@@ -460,7 +476,7 @@ public class CoverabilityTreeAlgorithm {
          *    d. Si el nuevo marcado no fue visitado, agregarlo a la cola
          */
         public NodoArbol construirArbolCobertura() throws Exception {
-            tiempoInicio = System.nanoTime();
+            tiempoInicio = System.currentTimeMillis();
 
             // Crear marcado inicial
             Marcado marcadoInicial = new Marcado("m0", M0);
@@ -493,10 +509,10 @@ public class CoverabilityTreeAlgorithm {
                 }
             }
 
-            long tiempoTotal = System.nanoTime() - tiempoInicio;
+            long tiempoTotal = System.currentTimeMillis() - tiempoInicio;
             System.out.println("\n=== Estadísticas ===");
             System.out.println("Nodos explorados: " + nodosExplorados.get());
-            System.out.println("Tiempo de ejecución: " + (tiempoTotal / 1_000_000) + " ms");
+            System.out.println("Tiempo de ejecución: " + tiempoTotal + " ms");
             System.out.println("Marcados únicos (por hash): " + visitados.size());
 
             return nodoRaiz;
@@ -553,6 +569,49 @@ public class CoverabilityTreeAlgorithm {
         }
 
         /**
+         * Imprime métricas de rendimiento detalladas
+         */
+        public void imprimirMetricas() {
+            long totalTime = System.currentTimeMillis() - tiempoInicio;
+
+            System.out.println("\n=== Métricas de Rendimiento ===");
+            System.out.printf("Tiempo total: %d ms\n", totalTime);
+            System.out.printf("Nodos explorados: %d\n", nodosExplorados.get());
+            System.out.println("\nDesglose de tiempo (ms):");
+            System.out.printf("  Thread submit:    %6.2f ms (%.1f%%)\n",
+                timeThreadSubmit.get() / 1_000_000.0,
+                100.0 * timeThreadSubmit.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Thread sync:      %6.2f ms (%.1f%%)\n",
+                timeThreadSync.get() / 1_000_000.0,
+                100.0 * timeThreadSync.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Subfiring work:   %6.2f ms (%.1f%%)\n",
+                timeSubfiring.get() / 1_000_000.0,
+                100.0 * timeSubfiring.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Merge:            %6.2f ms (%.1f%%)\n",
+                timeMerge.get() / 1_000_000.0,
+                100.0 * timeMerge.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Omega detection:  %6.2f ms (%.1f%%)\n",
+                timeOmega.get() / 1_000_000.0,
+                100.0 * timeOmega.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Hash:             %6.2f ms (%.1f%%)\n",
+                timeHash.get() / 1_000_000.0,
+                100.0 * timeHash.get() / (totalTime * 1_000_000.0));
+            System.out.printf("  Visit check:      %6.2f ms (%.1f%%)\n",
+                timeVisitCheck.get() / 1_000_000.0,
+                100.0 * timeVisitCheck.get() / (totalTime * 1_000_000.0));
+
+            long overhead = timeThreadSubmit.get() + timeThreadSync.get();
+            long actualWork = timeSubfiring.get() + timeMerge.get() + timeOmega.get() + timeHash.get() + timeVisitCheck.get();
+            System.out.printf("\nResumen:\n");
+            System.out.printf("  Overhead de threads:  %6.2f ms (%.1f%%)\n",
+                overhead / 1_000_000.0,
+                100.0 * overhead / (totalTime * 1_000_000.0));
+            System.out.printf("  Trabajo real:         %6.2f ms (%.1f%%)\n",
+                actualWork / 1_000_000.0,
+                100.0 * actualWork / (totalTime * 1_000_000.0));
+        }
+
+        /**
          * Cierra el pool de threads
          */
         public void cerrar() {
@@ -590,6 +649,9 @@ public class CoverabilityTreeAlgorithm {
 
             // Generar archivo DOT
             gestor.generarDot("reachability_tree.dot");
+
+            // Imprimir métricas de rendimiento
+            gestor.imprimirMetricas();
 
             // Cerrar recursos
             gestor.cerrar();
