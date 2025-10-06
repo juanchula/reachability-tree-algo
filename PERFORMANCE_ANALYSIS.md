@@ -1,0 +1,368 @@
+# Performance Analysis: Coverability Tree Algorithm
+
+## Executive Summary
+
+This document details the performance bottlenecks identified in the Coverability Tree Algorithm implementation and the optimizations applied. Through systematic profiling and benchmarking, we discovered that **the current parallelization strategy is counterproductive**, with thread synchronization overhead dominating execution time.
+
+**Key Finding**: MurmurHash3 optimization delivered 2x speedup, but exposed that thread overhead (58-66% of runtime) is the fundamental bottleneck.
+
+---
+
+## Initial Performance Investigation
+
+### Hypothesis
+The algorithm uses parallel execution for subnet subfirings. We expected better performance with more threads.
+
+### Benchmark Results (net_2.json, 486 nodes, MD5 hashing)
+
+| Threads | Avg Time (ms) | Std Dev (ms) | vs 1 Thread |
+|---------|---------------|--------------|-------------|
+| 1       | 783.30        | 57.47        | baseline    |
+| 2       | 835.60        | 60.85        | +6.7% slower|
+| 4       | 838.10        | 64.93        | +7.0% slower|
+
+**Result**: More threads made execution SLOWER, not faster.
+
+---
+
+## Root Cause Analysis
+
+### Phase 1: Performance Instrumentation
+
+Added timing metrics to measure all major operations:
+- Thread submit (spawning tasks)
+- Thread sync (Future.get() blocking)
+- Subfiring work (actual token arithmetic)
+- Merge (combining results)
+- Omega detection
+- Hash (state deduplication)
+- Visit check (ConcurrentHashMap lookup)
+
+### Phase 2: Profiling Results (net_5_omegas.json, 2052 nodes, MD5)
+
+#### Baseline with MD5 Hashing
+
+| Operation        | 1 Thread      | 2 Threads     | 4 Threads     |
+|------------------|---------------|---------------|---------------|
+| **Total Time**   | 3687 ms       | 4016 ms       | 4402 ms       |
+| Thread submit    | 166 ms (4.5%) | 197 ms (4.9%) | 196 ms (4.4%) |
+| Thread sync      | 1105 ms (30%) | 1555 ms (39%) | 1671 ms (38%) |
+| Subfiring work   | 69 ms (1.9%)  | 87 ms (2.2%)  | 80 ms (1.8%)  |
+| Merge            | 34 ms (0.9%)  | 41 ms (1.0%)  | 38 ms (0.9%)  |
+| Omega detection  | 280 ms (7.6%) | 303 ms (7.5%) | 305 ms (6.9%) |
+| **Hash (MD5)**   | **1814 ms (49%)** | **1605 ms (40%)** | **1873 ms (43%)** |
+| Visit check      | 22 ms (0.6%)  | 25 ms (0.6%)  | 25 ms (0.6%)  |
+
+**Thread Overhead**: 1271 ms (35%) → 1752 ms (44%) → 1866 ms (42%)
+
+#### Analysis:
+1. **MD5 hashing dominated** execution time (40-49%)
+2. Thread overhead was significant but masked by hash cost
+3. Actual computational work (subfiring + merge) was <3% of total time
+4. **Work-to-overhead ratio**: ~15-17x more time spent synchronizing than computing
+
+---
+
+## Optimization 1: Replace MD5 with MurmurHash3
+
+### Rationale
+MD5 is cryptographically secure but slow. For hash table deduplication, we only need collision resistance, not cryptographic strength.
+
+### Implementation
+```java
+// Before (MD5)
+MessageDigest md = MessageDigest.getInstance("MD5");
+byte[] hashBytes = md.digest(estadoStr.getBytes());
+// ... hex encoding ...
+
+// After (MurmurHash3)
+return Hashing.murmur3_128()
+    .hashString(estadoStr, StandardCharsets.UTF_8)
+    .toString();
+```
+
+### Results (net_5_omegas.json, 2052 nodes)
+
+| Threads | MD5 Time  | MurmurHash3 Time | Speedup |
+|---------|-----------|------------------|---------|
+| 1       | 3687 ms   | 1890 ms          | **1.95x** |
+| 2       | 4016 ms   | 2308 ms          | **1.74x** |
+| 4       | 4402 ms   | 2526 ms          | **1.74x** |
+
+#### Hash Operation Improvement
+
+| Threads | MD5 Hash      | MurmurHash3 Hash | Improvement |
+|---------|---------------|------------------|-------------|
+| 1       | 1814 ms (49%) | 241 ms (13%)     | **7.5x faster** |
+| 2       | 1605 ms (40%) | 245 ms (11%)     | **6.6x faster** |
+| 4       | 1873 ms (43%) | 247 ms (10%)     | **7.6x faster** |
+
+**Impact**: Hash time reduced by 85-87%, delivering ~2x overall speedup.
+
+---
+
+## The Real Problem Revealed
+
+### MurmurHash3 Profiling Results
+
+With fast hashing, thread overhead is now exposed as the dominant bottleneck:
+
+| Operation        | 1 Thread      | 2 Threads     | 4 Threads     |
+|------------------|---------------|---------------|---------------|
+| **Total Time**   | 1890 ms       | 2308 ms       | 2526 ms       |
+| Thread submit    | 166 ms (8.8%) | 147 ms (6.4%) | 159 ms (6.3%) |
+| **Thread sync**  | **922 ms (49%)** | **1315 ms (57%)** | **1511 ms (60%)** |
+| Subfiring work   | 50 ms (2.6%)  | 65 ms (2.8%)  | 83 ms (3.3%)  |
+| Merge            | 30 ms (1.6%)  | 30 ms (1.3%)  | 33 ms (1.3%)  |
+| Omega detection  | 280 ms (15%)  | 305 ms (13%)  | 306 ms (12%)  |
+| Hash (Murmur3)   | 241 ms (13%)  | 245 ms (11%)  | 247 ms (10%)  |
+| Visit check      | 18 ms (0.9%)  | 20 ms (0.9%)  | 20 ms (0.8%)  |
+
+**Thread Overhead**: 1088 ms (58%) → 1461 ms (63%) → 1670 ms (66%)
+
+### Critical Findings:
+
+1. **Thread synchronization overhead dominates** (58-66% of execution time)
+2. **More threads = worse overhead**: 1088ms → 1461ms → 1670ms
+3. **Actual work is tiny**: Subfiring (50-83ms) + Merge (30-33ms) = ~100ms total
+4. **Overhead-to-work ratio**: ~15-18x more time blocking than computing
+
+---
+
+## Problem: Fine-Grained Parallelism Anti-Pattern
+
+### Current Parallelization Strategy
+
+The algorithm parallelizes at the **subfiring level**:
+
+```java
+// For EACH transition firing:
+List<Future<Map<Integer, Integer>>> futures = new ArrayList<>();
+for (Subred subred : subredesAfectadas) {
+    // Spawn thread for each subnet
+    futures.add(threadPool.submit(() -> ejecutarSubdisparo(subred, trans, marcado)));
+}
+
+// Block waiting for all threads
+for (Future<Map<Integer, Integer>> future : futures) {
+    resultados.add(future.get());  // BLOCKING
+}
+```
+
+### Why This Fails
+
+1. **Work granularity is too small**:
+   - Each `ejecutarSubdisparo()` does ~50-80ms of work (for 2052 firings)
+   - Average per firing: **0.024-0.039ms per task**
+   - Thread overhead per task: **0.45-0.74ms**
+   - **Overhead is 12-19x the actual work!**
+
+2. **Excessive thread creation**:
+   - Net with 2052 nodes explores ~486 transitions on average
+   - Each firing spawns 4 threads (typical subnet count)
+   - Total thread submissions: **~8000-10000 tasks**
+   - Each requiring Future creation, queue insertion, context switch
+
+3. **Synchronization barrier overhead**:
+   - `Future.get()` blocks main thread
+   - Thread pool must schedule, execute, and return
+   - Synchronization cost >> computation cost
+
+4. **Thread contention**:
+   - All threads compete for CPU cores
+   - Context switching overhead
+   - Cache thrashing from frequent switches
+
+---
+
+## Why More Threads Make It Worse
+
+| Configuration | Thread Overhead | Explanation |
+|---------------|-----------------|-------------|
+| 1 thread      | 1088 ms (58%)   | Thread pool still used, but less contention |
+| 2 threads     | 1461 ms (63%)   | +34% overhead from contention |
+| 4 threads     | 1670 ms (66%)   | +53% overhead from contention |
+
+More threads increase:
+- Context switching frequency
+- Thread pool queue contention
+- CPU cache invalidation
+- Scheduler overhead
+
+But don't increase parallelism because **tasks are too small**.
+
+---
+
+## Performance Comparison Summary
+
+### net_5_omegas.json (2052 nodes)
+
+| Algorithm Version           | 1 Thread | 2 Threads | 4 Threads | Best Time |
+|-----------------------------|----------|-----------|-----------|-----------|
+| Baseline (MD5)              | 3687 ms  | 4016 ms   | 4402 ms   | 3687 ms   |
+| Optimized (MurmurHash3)     | 1890 ms  | 2308 ms   | 2526 ms   | 1890 ms   |
+| **Improvement**             | **1.95x** | **1.74x** | **1.74x** | **1.95x** |
+
+**Best configuration**: 1 thread with MurmurHash3
+
+---
+
+## Optimizations Applied
+
+### ✅ 1. MurmurHash3 Hashing (Implemented)
+- **Benefit**: 7.5x faster hashing, 2x overall speedup
+- **Status**: Complete
+- **Impact**: High (eliminated hash bottleneck)
+
+---
+
+## Optimizations NOT Applied (Future Work)
+
+### ❌ 2. Coarse-Grained Parallelism (Recommended)
+
+**Problem**: Current parallelization is at subfiring level (too fine-grained)
+
+**Solution**: Move parallelization to BFS level (fire multiple transitions in parallel)
+
+```java
+// Current (SLOW): Parallel subfirings per transition
+for (Transicion trans : transSensibilizadas) {
+    // Spawns N threads internally
+    dispararTransicion(trans, marcado);
+}
+
+// Proposed (FASTER): Parallel transitions, sequential subfirings
+List<Future<NodoArbol>> futures = new ArrayList<>();
+for (Transicion trans : transSensibilizadas) {
+    futures.add(threadPool.submit(() ->
+        dispararTransicionSequential(trans, marcado)
+    ));
+}
+```
+
+**Benefits**:
+- Larger work units (entire transition firing vs single subnet)
+- Fewer thread creations (one per enabled transition vs one per subnet)
+- Better CPU utilization (independent transitions can truly parallelize)
+- Reduced synchronization overhead
+
+**Expected Impact**: 2-4x speedup on multi-core systems
+
+---
+
+### ❌ 3. Hash Caching
+
+**Problem**: Hash computed on every state creation, even if state was seen before
+
+**Solution**: Cache hash in `Marcado` object
+```java
+class Marcado {
+    String id;
+    List<Integer> estado;
+    private String cachedHash = null;  // NEW
+
+    public String hash() {
+        if (cachedHash == null) {
+            cachedHash = Hashing.murmur3_128()...;
+        }
+        return cachedHash;
+    }
+}
+```
+
+**Expected Impact**: 10-15% speedup (eliminates redundant hash calls)
+
+---
+
+### ❌ 4. Direct State Comparison (Advanced)
+
+**Problem**: Even fast hashing has overhead
+
+**Solution**: Use structural equality on `List<Integer>` directly
+```java
+// Instead of: hash-based deduplication
+visitados.putIfAbsent(hash, marcado)
+
+// Use: direct state comparison with custom equals/hashCode
+class Marcado {
+    @Override
+    public int hashCode() {
+        return estado.hashCode();  // Java's built-in list hash
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return estado.equals(((Marcado)o).estado);
+    }
+}
+```
+
+**Expected Impact**: 5-10% speedup (eliminates string conversion)
+
+---
+
+## Recommendations
+
+### Immediate Actions (High Impact)
+
+1. **Implement coarse-grained parallelism** (Priority 1)
+   - Parallelize transition firings, not subfirings
+   - Expected: 2-4x speedup on 4+ cores
+   - Complexity: Medium (refactor `construirArbolCobertura()`)
+
+2. **Add hash caching** (Priority 2)
+   - Simple modification to `Marcado` class
+   - Expected: 10-15% speedup
+   - Complexity: Low
+
+### Future Optimizations (Medium Impact)
+
+3. **Threshold-based parallelization**
+   - Only use threads if work exceeds threshold
+   - Avoids overhead for small nets
+   - Complexity: Low
+
+4. **Work-stealing thread pool**
+   - Replace `newFixedThreadPool` with `ForkJoinPool`
+   - Better load balancing
+   - Complexity: Low
+
+5. **Direct state comparison**
+   - Eliminate string conversion overhead
+   - Complexity: Medium
+
+---
+
+## Lessons Learned
+
+1. **Not all parallelism improves performance**
+   - Fine-grained parallelism can be slower than sequential execution
+   - Overhead-to-work ratio is critical
+
+2. **Profiling reveals hidden bottlenecks**
+   - Initial profiling showed MD5 as bottleneck (49%)
+   - Fixing MD5 revealed thread overhead as true problem (66%)
+
+3. **Optimization is iterative**
+   - Each optimization shifts the bottleneck
+   - Must re-profile after each change
+
+4. **Thread overhead is non-trivial**
+   - Task creation, scheduling, synchronization all have cost
+   - Only parallelize when work >> overhead
+
+5. **1 thread can be optimal**
+   - For small/medium workloads with fine-grained tasks
+   - Avoid parallelism dogma
+
+---
+
+## Conclusion
+
+The Coverability Tree Algorithm achieved **2x speedup** through MurmurHash3 optimization, but remains limited by a fundamental parallelization flaw: **fine-grained task decomposition creates 15-18x more overhead than useful work**.
+
+**Current best performance**: 1890ms (1 thread, MurmurHash3)
+
+**Theoretical performance with coarse-grained parallelism**: ~500-800ms (4 threads, estimated 2-4x improvement)
+
+The path to further optimization requires **architectural refactoring** to move parallelization from the subfiring level to the transition/BFS level.

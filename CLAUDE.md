@@ -201,18 +201,23 @@ Output: reachability_tree.dot
 ```
 algoritmo_v2025-10/
 ├── src/
-│   └── CoverabilityTreeAlgorithm.java  # Implementación completa (~570 líneas)
+│   └── CoverabilityTreeAlgorithm.java  # Implementación completa (~680 líneas)
 ├── lib/
 │   ├── jackson-core-2.15.2.jar
 │   ├── jackson-databind-2.15.2.jar
-│   └── jackson-annotations-2.15.2.jar
+│   ├── jackson-annotations-2.15.2.jar
+│   └── guava-32.1.3-jre.jar            # Guava para MurmurHash3
 ├── nets/
 │   ├── net_1.json
 │   ├── net_2.json
 │   ├── net_3_omega.json
-│   └── net_4.json
+│   ├── net_4.json
+│   └── net_5_omegas.json               # Red grande para benchmarking
+├── benchmark.sh                         # Script de benchmarking
 ├── pom.xml                              # Maven configuration
-└── CLAUDE.md                            # Esta documentación
+├── CLAUDE.md                            # Esta documentación
+├── BENCHMARK.md                         # Documentación del benchmark
+└── PERFORMANCE_ANALYSIS.md              # Análisis detallado de rendimiento
 ```
 
 ### Compilación y Ejecución
@@ -225,41 +230,129 @@ javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm.java
 
 **Ejecutar:**
 ```bash
+# Con thread count por defecto (cores × 2)
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json
+
+# Con thread count específico
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_1.json 4
 ```
 
 **Salida:**
 - Archivo: `reachability_tree.dot`
 - Estadísticas en consola: nodos explorados, tiempo de ejecución, marcados únicos
+- Métricas de rendimiento detalladas (thread overhead, hash time, etc.)
 
 ### Características Implementadas
 
 ✅ **Parsing JSON**: Jackson Databind para leer M0, I_minus, I_plus, subnet_definitions
-✅ **Disparos Concurrentes**: ExecutorService con pool de threads (cores × 2)
+✅ **Disparos Concurrentes**: ExecutorService con pool de threads configurable
 ✅ **Subdisparos Paralelos**: Cada subred ejecuta en thread separado con Future/sync
 ✅ **Detección de Omegas**: Prefix tree de IDs + comparación con ancestros
-✅ **Hash de Estados**: MD5 del vector de marcado (no del ID)
+✅ **Hash de Estados**: MurmurHash3 (Guava) del vector de marcado - **7.5x más rápido que MD5**
 ✅ **Thread-Safety**: ConcurrentHashMap para visitados, AtomicInteger para contadores
 ✅ **Generación DOT**: Graphviz válido con símbolos ω para omega
 ✅ **BFS Completo**: Queue-based exploration hasta agotar estados alcanzables
+✅ **Performance Metrics**: Instrumentación detallada de todas las operaciones
+✅ **Benchmarking**: Script bash para comparar rendimiento con diferentes thread counts
 
 ### Resultados de Testing
 
-**net_1.json**:
+**net_1.json** (pequeña):
 - Nodos explorados: 12
-- Tiempo: 51ms
+- Tiempo: ~50ms
 - Marcados únicos: 12
 
-**net_3_omega.json**:
+**net_3_omega.json** (con omegas):
 - Nodos explorados: 20
-- Tiempo: 65ms
+- Tiempo: ~65ms
 - Marcados únicos: 20
 - ✅ Detección correcta de omegas
+
+**net_5_omegas.json** (grande, 2052 nodos):
+- Tiempo con MD5: 3687ms (1 thread)
+- Tiempo con MurmurHash3: 1890ms (1 thread)
+- **Mejora: 1.95x speedup**
 
 ### Tecnologías Utilizadas
 
 - **Java 17** (OpenJDK)
 - **Jackson 2.15.2** (JSON parsing)
-- **java.util.concurrent** (ExecutorService, ConcurrentHashMap, Future, AtomicInteger)
-- **java.security.MessageDigest** (MD5 hashing)
+- **Guava 32.1.3** (MurmurHash3 hashing)
+- **java.util.concurrent** (ExecutorService, ConcurrentHashMap, Future, AtomicInteger, AtomicLong)
+
+---
+
+## Análisis de Rendimiento
+
+### Estado Actual
+
+La implementación ha sido optimizada con **MurmurHash3**, logrando **2x speedup** sobre la versión con MD5. Sin embargo, el análisis de profiling reveló un problema fundamental en la estrategia de paralelización.
+
+### Problemas Identificados
+
+#### 1. Fine-Grained Parallelism Anti-Pattern
+
+**Problema**: El algoritmo paraleliza a nivel de **subfiring** (subdisparos por subred), creando tareas demasiado pequeñas que generan más overhead que beneficio.
+
+**Métricas** (net_5_omegas.json, 2052 nodos, MurmurHash3):
+
+| Threads | Tiempo Total | Thread Overhead | Trabajo Real |
+|---------|--------------|-----------------|--------------|
+| 1       | 1890 ms      | 1088 ms (58%)   | 618 ms (33%) |
+| 2       | 2308 ms      | 1461 ms (63%)   | 666 ms (29%) |
+| 4       | 2526 ms      | 1670 ms (66%)   | 688 ms (27%) |
+
+**Conclusión**: Thread overhead consume 58-66% del tiempo de ejecución. Más threads empeoran el rendimiento.
+
+#### 2. Hash Optimization Exitosa
+
+**Antes (MD5)**:
+- Hash time: 1814 ms (49% del total)
+- Tiempo total: 3687 ms
+
+**Después (MurmurHash3)**:
+- Hash time: 241 ms (13% del total)
+- Tiempo total: 1890 ms
+- **Mejora: 7.5x más rápido en hashing, 2x speedup general**
+
+### Recomendaciones para Mejoras Futuras
+
+Ver `PERFORMANCE_ANALYSIS.md` para análisis completo. Optimizaciones sugeridas:
+
+1. **Coarse-Grained Parallelism** (Priority 1)
+   - Paralelizar a nivel de transiciones, no de subfirings
+   - Impacto esperado: 2-4x speedup en sistemas multi-core
+
+2. **Hash Caching** (Priority 2)
+   - Cachear hash en objetos `Marcado`
+   - Impacto esperado: 10-15% speedup
+
+3. **Threshold-Based Parallelization**
+   - Solo usar threads para redes grandes
+   - Evita overhead en redes pequeñas
+
+### Configuración Óptima Actual
+
+**Mejor rendimiento**: `1 thread con MurmurHash3`
+
+```bash
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_5_omegas.json 1
+# Tiempo: ~1890ms (2052 nodes)
+```
+
+---
+
+## Benchmarking
+
+Para ejecutar benchmarks comparativos:
+
+```bash
+# Benchmark completo con threads 1,2,4,8,12,16
+./benchmark.sh nets/net_5_omegas.json 10 16
+
+# Benchmark rápido con threads 1,2,4
+./benchmark.sh nets/net_2.json 5 4
+```
+
+Ver `BENCHMARK.md` para documentación completa del script.
 ```
