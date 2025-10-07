@@ -6,6 +6,12 @@ Implementación completa en Java de un algoritmo que construye el árbol de cobe
 
 **Archivo principal**: `src/CoverabilityTreeAlgorithm.java` (~570 líneas, todo en un solo archivo)
 
+**Versiones disponibles para comparación**:
+- `src/CoverabilityTreeAlgorithm_v1_Od2_string.java` - Detección de omegas O(d²) con string parsing
+- `src/CoverabilityTreeAlgorithm_v2_Od_string.java` - Detección de omegas O(d) con string parsing optimizado
+- `src/CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java` - Parent pointer traversal con instrumentación
+- `src/CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java` - Parent pointer traversal sin instrumentación (máximo rendimiento)
+
 ## Objetivo
 
 Implementar un algoritmo que construya el árbol de cobertura (coverability tree) de una red de Petri particionada en subredes, ejecutando los disparos de manera concurrente para maximizar el rendimiento.
@@ -372,6 +378,60 @@ Ver `PERFORMANCE_ANALYSIS.md` para análisis completo. Optimizaciones sugeridas:
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_5_omegas.json 1
 # Tiempo: ~1890ms (2052 nodes)
 ```
+
+---
+
+## Comparación de Versiones
+
+Se han creado 4 versiones del algoritmo para comparar el impacto de cada optimización:
+
+### Versiones Disponibles
+
+| Versión | Archivo | Descripción | Speedup Esperado |
+|---------|---------|-------------|------------------|
+| **v1** | `CoverabilityTreeAlgorithm_v1_Od2_string.java` | Detección de omegas O(d²) con string parsing (split+join) | Baseline |
+| **v2** | `CoverabilityTreeAlgorithm_v2_Od_string.java` | Detección de omegas O(d) con string parsing optimizado (indexOf+substring) | **3.5x** vs v1 |
+| **v3** | `CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java` | Parent pointer traversal CON instrumentación | **35x** vs v1, **10x** vs v2 |
+| **v4** | `CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java` | Parent pointer traversal SIN instrumentación (máximo rendimiento) | **71x** vs v1, **2x** vs v3 |
+
+### Compilar y Ejecutar Versiones
+
+```bash
+# Compilar todas las versiones
+mkdir -p bin
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v1_Od2_string.java
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v2_Od_string.java
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java
+
+# Ejecutar versión específica (ejemplo: v4 con net_3_omega.json, 6 threads)
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
+
+# Para redes grandes, aumentar memoria
+java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
+```
+
+### Benchmark Comparativo entre Versiones
+
+```bash
+# Script para comparar todas las versiones con una red específica
+for version in v1_Od2_string v2_Od_string v3_parent_pointer_instrumented v4_parent_pointer_uninstrumented; do
+  echo "=== Testing $version ==="
+  java -cp "bin:lib/*" CoverabilityTreeAlgorithm_$version nets/net_5_omegas.json 1
+  echo ""
+done
+```
+
+### Resultados de Referencia (net_3_omega.json, 146,930 nodos, 6 threads)
+
+| Versión | Tiempo | Speedup vs v1 | Notas |
+|---------|--------|---------------|-------|
+| v1 (O(d²) string) | 338,796 ms (5m 39s) | 1.0x | Baseline - string split + join cuadráticos |
+| v2 (O(d) string) | 96,661 ms (1m 37s) | **3.5x** | Construcción incremental de ancestors |
+| v3 (parent pointer + metrics) | 9,613 ms (9.6s) | **35x** | Eliminó string ops y hash lookups, pero con overhead de instrumentación |
+| v4 (parent pointer, no metrics) | 4,765 ms (4.8s) | **71x** | Rendimiento real sin overhead de timing |
+
+**Hallazgo clave**: La instrumentación de performance añade **196% overhead** (casi 3x más lento). Para producción, usar v4 sin instrumentación.
 
 ---
 
