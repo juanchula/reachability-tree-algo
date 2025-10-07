@@ -1,0 +1,10 @@
+OMEGA DETECTION COMPLETELY FLAWED, When running nets/net_2.json I get in the final result something like
+  "m0" [label="[1, 0, 0, 0, 0, 0, 0, 0, 0, 0]"];
+  "m0" -> "m0_t0" [label="t0"];
+  "m0_t0" [label="[0, ω, 0, ω, 0, ω, 0, 0, 0, 0]"];
+
+This is wrong because the condition to be an omega is that the whole marking has to be at least equal and atleast one
+mark has to be strictly bigger than the ancestor. In the case above, m0_t0[0] is smaller than m0[0], thus there should
+be no omegas there.
+
+I've ran net_2.json with a third party software and the correct result would have 22 nodes.

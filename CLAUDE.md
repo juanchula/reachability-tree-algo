@@ -265,7 +265,7 @@ java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_3_omega.json 6
 ✅ **Disparos Concurrentes**: ExecutorService con pool de threads configurable
 ✅ **Subdisparos Paralelos**: Cada subred ejecuta en thread separado con Future/sync
 ✅ **Detección de Omegas Correcta**: Covering completo + strictly greater (arreglado 2025-01-06)
-✅ **Detección de Omegas Optimizada**: O(d) en lugar de O(d²) - **3.5x speedup** (2025-01-06)
+✅ **Detección de Omegas Optimizada**: Parent pointer traversal en lugar de string parsing - **35x speedup** (2025-01-06)
 ✅ **Hash de Estados**: MurmurHash3 (Guava) del vector de marcado - **7.5x más rápido que MD5**
 ✅ **Thread-Safety**: ConcurrentHashMap para visitados, Collections.synchronizedList para hijos
 ✅ **Generación DOT**: Graphviz válido con símbolos ω (skip automático para árboles >10K nodos)
@@ -293,10 +293,11 @@ java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_3_omega.json 6
 - ✅ Detección correcta de omegas (covering + strictly greater)
 
 **net_3_omega.json** (muy grande, 146,930 nodos):
-- Tiempo antes de optimización: 338,796ms (5m 39s, 6 threads)
-- Tiempo después de optimización: 96,661ms (1m 37s, 6 threads)
-- **Mejora: 3.5x speedup**
-- Omega detection: 99.8% → 99.3% del tiempo (mejorado de O(d²) a O(d))
+- Tiempo inicial: 338,796ms (5m 39s, 6 threads)
+- Después de O(d) string optimization: 96,661ms (1m 37s, 6 threads) - 3.5x speedup
+- **Después de parent pointer optimization: 9,613ms (9.6s, 6 threads) - 35x speedup total**
+- Omega detection: 99.8% → 94.4% del tiempo
+- Avg 1,490 ancestors/node (árbol muy profundo)
 
 **net_5_omegas.json** (grande, 2,052 nodos):
 - Tiempo con MD5: 3687ms (1 thread)
@@ -390,7 +391,43 @@ Ver `BENCHMARK.md` para documentación completa del script.
 
 ## Historial de Correcciones
 
-### 2025-01-06: Optimización de detección de omegas (3.5x speedup)
+### 2025-01-06: Parent pointer traversal para omega detection (35x speedup total)
+
+**Problema identificado**: Después de optimizar de O(d²) a O(d), la detección de omegas seguía dominando 99.3% del tiempo debido a string parsing + HashMap lookups.
+
+**Optimización implementada**:
+
+**Parent Pointer Traversal**:
+- **Antes**:
+  ```java
+  List<String> ancestrosIds = computeAncestorsFromId(idMarcado);  // String parsing
+  for (String ancestroId : ancestrosIds) {
+      NodoArbol nodoAncestro = arbol.get(ancestroId);  // HashMap lookup
+  }
+  ```
+- **Después**:
+  ```java
+  NodoArbol ancestro = nodoPadre;
+  while (ancestro != null) {
+      // Check covering directly
+      ancestro = ancestro.padre;  // Direct pointer dereference!
+  }
+  ```
+- **Beneficio**: Eliminó completamente string operations y hash lookups, usando solo pointer dereferences
+
+**Resultados** (net_3_omega.json, 146,930 nodos, 6 threads):
+- **Antes (O(d) string)**: 96,661 ms (1m 37s)
+- **Después (parent pointer)**: 9,613 ms (9.6s)
+- **Speedup: 10x sobre O(d), 35x speedup total desde versión original** ⚡⚡⚡
+
+**Desglose de omega detection**:
+- Tiempo omega: 275,881ms → 18,646ms (14.8x más rápido)
+- Porcentaje total: 99.3% → 94.4%
+- Covering check ahora es bottleneck (45% del omega time, unavoidable)
+
+---
+
+### 2025-01-06: Optimización de detección de omegas O(d²) → O(d) (3.5x speedup)
 
 **Problema identificado**: Detección de omegas dominaba 99.8% del tiempo de ejecución en árboles grandes.
 

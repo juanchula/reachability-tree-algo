@@ -154,6 +154,15 @@ public class CoverabilityTreeAlgorithm {
         AtomicLong timeHash = new AtomicLong(0);
         AtomicLong timeVisitCheck = new AtomicLong(0);
 
+        // Granular omega detection metrics
+        AtomicLong timeOmegaEarlyCheck = new AtomicLong(0);
+        AtomicLong timeOmegaComputeAncestors = new AtomicLong(0);
+        AtomicLong timeOmegaTreeLookup = new AtomicLong(0);
+        AtomicLong timeOmegaCoveringCheck = new AtomicLong(0);
+        AtomicLong timeOmegaMarkOmega = new AtomicLong(0);
+        AtomicLong timeOmegaApplyMarks = new AtomicLong(0);
+        AtomicInteger omegaAncestorCount = new AtomicInteger(0);
+
         public GestorDisparos(JsonNode jsonData) {
             this(jsonData, Runtime.getRuntime().availableProcessors() * 2);
         }
@@ -339,12 +348,13 @@ public class CoverabilityTreeAlgorithm {
          * Entonces: todas las plazas donde M_actual[p] > M_a[p] se marcan con ω
          *
          * Optimizaciones:
-         * 1. Computar ancestros eficientemente (O(d) en lugar de O(d²))
+         * 1. Usar parent pointers en lugar de string parsing + hash lookups
          * 2. Saltar plazas que ya son ω (no pueden crecer más)
          * 3. Terminación temprana si todas las plazas son ω
          */
-        public List<Integer> detectarOmegas(List<Integer> estadoParcial, String idMarcado) {
+        public List<Integer> detectarOmegas(List<Integer> estadoParcial, NodoArbol nodoPadre) {
             // Early termination: si todas las plazas ya son omega, no hay nada que hacer
+            long t0 = System.nanoTime();
             boolean allOmega = true;
             for (int tokens : estadoParcial) {
                 if (tokens != OMEGA) {
@@ -352,6 +362,7 @@ public class CoverabilityTreeAlgorithm {
                     break;
                 }
             }
+            timeOmegaEarlyCheck.addAndGet(System.nanoTime() - t0);
             if (allOmega) {
                 return new ArrayList<>(estadoParcial);
             }
@@ -359,67 +370,78 @@ public class CoverabilityTreeAlgorithm {
             // Marcar qué plazas deben ser omega (sin modificar estadoParcial durante el loop)
             boolean[] marcarOmega = new boolean[estadoParcial.size()];
 
-            // Computar ancestros eficientemente usando construcción incremental
-            List<String> ancestrosIds = computeAncestorsFromId(idMarcado);
+            // Atravesar ancestros usando parent pointers (no string parsing ni hash lookups!)
+            NodoArbol ancestro = nodoPadre;
+            int ancestorCount = 0;
 
-            for (String ancestroId : ancestrosIds) {
-                NodoArbol nodoAncestro = arbol.get(ancestroId);
-                if (nodoAncestro != null) {
-                    Marcado ancestroMarcado = nodoAncestro.marcado;
+            while (ancestro != null) {
+                ancestorCount++;
 
-                    // Paso 1: Verificar si estadoParcial >= ancestroMarcado (componente a componente)
-                    boolean isCovering = true;
-                    boolean hasStrictlyGreater = false;
+                Marcado ancestroMarcado = ancestro.marcado;
 
+                // Paso 1: Verificar si estadoParcial >= ancestroMarcado (componente a componente)
+                long t3 = System.nanoTime();
+                boolean isCovering = true;
+                boolean hasStrictlyGreater = false;
+
+                for (int pId = 0; pId < estadoParcial.size(); pId++) {
+                    int currentTokens = estadoParcial.get(pId);
+                    int ancestorTokens = ancestroMarcado.estado.get(pId);
+
+                    // Manejar omegas: ω >= cualquier valor, y ω == ω
+                    if (ancestorTokens == OMEGA) {
+                        if (currentTokens != OMEGA) {
+                            isCovering = false;
+                            break;
+                        }
+                        // Si ambos son omega, continuar (no cuenta como strictly greater)
+                    } else if (currentTokens == OMEGA) {
+                        // Current es omega, ancestor no -> automatically covering y strictly greater
+                        hasStrictlyGreater = true;
+                    } else {
+                        // Ambos son valores finitos
+                        if (currentTokens < ancestorTokens) {
+                            isCovering = false;
+                            break;
+                        } else if (currentTokens > ancestorTokens) {
+                            hasStrictlyGreater = true;
+                        }
+                    }
+                }
+                timeOmegaCoveringCheck.addAndGet(System.nanoTime() - t3);
+
+                // Paso 2: Si hay covering + strictly greater, marcar omegas
+                if (isCovering && hasStrictlyGreater) {
+                    long t4 = System.nanoTime();
                     for (int pId = 0; pId < estadoParcial.size(); pId++) {
                         int currentTokens = estadoParcial.get(pId);
                         int ancestorTokens = ancestroMarcado.estado.get(pId);
 
-                        // Manejar omegas: ω >= cualquier valor, y ω == ω
-                        if (ancestorTokens == OMEGA) {
-                            if (currentTokens != OMEGA) {
-                                isCovering = false;
-                                break;
-                            }
-                            // Si ambos son omega, continuar (no cuenta como strictly greater)
-                        } else if (currentTokens == OMEGA) {
-                            // Current es omega, ancestor no -> automatically covering y strictly greater
-                            hasStrictlyGreater = true;
-                        } else {
-                            // Ambos son valores finitos
-                            if (currentTokens < ancestorTokens) {
-                                isCovering = false;
-                                break;
-                            } else if (currentTokens > ancestorTokens) {
-                                hasStrictlyGreater = true;
-                            }
+                        // Marcar omega solo donde hay crecimiento estricto con valores finitos
+                        // (Si el ancestro ya tiene omega, no puede haber crecimiento)
+                        if (currentTokens != OMEGA && ancestorTokens != OMEGA &&
+                            currentTokens > ancestorTokens) {
+                            marcarOmega[pId] = true;
                         }
                     }
-
-                    // Paso 2: Si hay covering + strictly greater, marcar omegas
-                    if (isCovering && hasStrictlyGreater) {
-                        for (int pId = 0; pId < estadoParcial.size(); pId++) {
-                            int currentTokens = estadoParcial.get(pId);
-                            int ancestorTokens = ancestroMarcado.estado.get(pId);
-
-                            // Marcar omega solo donde hay crecimiento estricto con valores finitos
-                            // (Si el ancestro ya tiene omega, no puede haber crecimiento)
-                            if (currentTokens != OMEGA && ancestorTokens != OMEGA &&
-                                currentTokens > ancestorTokens) {
-                                marcarOmega[pId] = true;
-                            }
-                        }
-                    }
+                    timeOmegaMarkOmega.addAndGet(System.nanoTime() - t4);
                 }
+
+                // Avanzar al siguiente ancestro (parent pointer!)
+                ancestro = ancestro.padre;
             }
 
+            omegaAncestorCount.addAndGet(ancestorCount);
+
             // Aplicar las marcas de omega
+            long t5 = System.nanoTime();
             List<Integer> estadoFinal = new ArrayList<>(estadoParcial);
             for (int pId = 0; pId < estadoFinal.size(); pId++) {
                 if (marcarOmega[pId]) {
                     estadoFinal.set(pId, OMEGA);
                 }
             }
+            timeOmegaApplyMarks.addAndGet(System.nanoTime() - t5);
 
             return estadoFinal;
         }
@@ -505,9 +527,12 @@ public class CoverabilityTreeAlgorithm {
             List<Integer> estadoFusionado = fusionarResultados(resultados, marcado);
             timeMerge.addAndGet(System.nanoTime() - t2);
 
+            // Obtener nodo padre para omega detection
+            NodoArbol nodoPadre = arbol.get(marcado.id);
+
             // Detectar omegas comparando con ancestros
             long t3 = System.nanoTime();
-            List<Integer> estadoFinal = detectarOmegas(estadoFusionado, nuevoId);
+            List<Integer> estadoFinal = detectarOmegas(estadoFusionado, nodoPadre);
             timeOmega.addAndGet(System.nanoTime() - t3);
 
             // Crear nuevo marcado
@@ -528,7 +553,6 @@ public class CoverabilityTreeAlgorithm {
             }
 
             // Crear nodo y agregarlo al árbol
-            NodoArbol nodoPadre = arbol.get(marcado.id);
             NodoArbol nuevoNodo = new NodoArbol(nuevoMarcado, nodoPadre, trans.id);
             nodoPadre.hijos.add(nuevoNodo);
             arbol.put(nuevoId, nuevoNodo);
@@ -733,6 +757,24 @@ public class CoverabilityTreeAlgorithm {
                 mergeMs, 100.0 * mergeMs / totalAccumulated);
             System.out.printf("  Omega detection:  %6.2f ms (%.1f%% del acumulado)\n",
                 omegaMs, 100.0 * omegaMs / totalAccumulated);
+
+            // Granular omega detection metrics
+            double omegaEarlyMs = timeOmegaEarlyCheck.get() / 1_000_000.0;
+            double omegaCoveringMs = timeOmegaCoveringCheck.get() / 1_000_000.0;
+            double omegaMarkMs = timeOmegaMarkOmega.get() / 1_000_000.0;
+            double omegaApplyMs = timeOmegaApplyMarks.get() / 1_000_000.0;
+            int avgAncestors = nodosExplorados.get() > 0 ?
+                omegaAncestorCount.get() / nodosExplorados.get() : 0;
+
+            System.out.printf("    └─ Early check:       %6.2f ms (%.1f%% del omega)\n",
+                omegaEarlyMs, 100.0 * omegaEarlyMs / omegaMs);
+            System.out.printf("    └─ Covering check:    %6.2f ms (%.1f%% del omega, avg %.1f ancestors/node)\n",
+                omegaCoveringMs, 100.0 * omegaCoveringMs / omegaMs, (double)avgAncestors);
+            System.out.printf("    └─ Mark omega:        %6.2f ms (%.1f%% del omega)\n",
+                omegaMarkMs, 100.0 * omegaMarkMs / omegaMs);
+            System.out.printf("    └─ Apply marks:       %6.2f ms (%.1f%% del omega)\n",
+                omegaApplyMs, 100.0 * omegaApplyMs / omegaMs);
+
             System.out.printf("  Hash:             %6.2f ms (%.1f%% del acumulado)\n",
                 hashMs, 100.0 * hashMs / totalAccumulated);
             System.out.printf("  Visit check:      %6.2f ms (%.1f%% del acumulado)\n",
@@ -788,6 +830,9 @@ public class CoverabilityTreeAlgorithm {
             System.out.println("\nConstruyendo árbol de cobertura...");
             NodoArbol raiz = gestor.construirArbolCobertura();
 
+            // Imprimir métricas de rendimiento
+            gestor.imprimirMetricas();
+
             // Generar archivo DOT (skip para árboles muy grandes para evitar OOM)
             int numNodes = gestor.nodosExplorados.get();
             if (numNodes <= 10000) {
@@ -795,9 +840,6 @@ public class CoverabilityTreeAlgorithm {
             } else {
                 System.out.println("\n(Generación de DOT omitida para árbol con " + numNodes + " nodos)");
             }
-
-            // Imprimir métricas de rendimiento
-            gestor.imprimirMetricas();
 
             // Cerrar recursos
             gestor.cerrar();
