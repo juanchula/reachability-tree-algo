@@ -422,16 +422,26 @@ for version in v1_Od2_string v2_Od_string v3_parent_pointer_instrumented v4_pare
 done
 ```
 
-### Resultados de Referencia (net_3_omega.json, 146,930 nodos, 6 threads)
+### Resultados de Benchmark Sistemático
 
-| Versión | Tiempo | Speedup vs v1 | Notas |
-|---------|--------|---------------|-------|
-| v1 (O(d²) string) | 338,796 ms (5m 39s) | 1.0x | Baseline - string split + join cuadráticos |
-| v2 (O(d) string) | 96,661 ms (1m 37s) | **3.5x** | Construcción incremental de ancestors |
-| v3 (parent pointer + metrics) | 9,613 ms (9.6s) | **35x** | Eliminó string ops y hash lookups, pero con overhead de instrumentación |
-| v4 (parent pointer, no metrics) | 4,765 ms (4.8s) | **71x** | Rendimiento real sin overhead de timing |
+**⭐ Ver `BENCHMARK_VERSIONS.md` para análisis completo de rendimiento comparativo**
 
-**Hallazgo clave**: La instrumentación de performance añade **196% overhead** (casi 3x más lento). Para producción, usar v4 sin instrumentación.
+Benchmark realizado con net_3_omega.json (146,930 nodos), 1 run por configuración:
+
+| Versión | 1 Thread | 2 Threads | 4 Threads | Speedup vs v1 (1T) |
+|---------|----------|-----------|-----------|---------------------|
+| **v1** (O(d²) string) | 178,648 ms | 115,837 ms | 80,507 ms | 1.0x |
+| **v2** (O(d) string) | 177,788 ms | 115,879 ms | 79,872 ms | 1.00x |
+| **v3** (parent pointer + metrics) | 25,959 ms | 19,020 ms | 13,890 ms | **6.88x** |
+| **v4** (parent pointer, no metrics) | 5,531 ms | 4,434 ms | 4,516 ms | **32.3x** |
+
+**Hallazgos clave**:
+
+1. **v1→v2 (O(d²)→O(d) string): ~0% mejora** - La optimización de complejidad string no importó; el cuello de botella era el traversal de ancestros
+2. **v2→v3 (String→Pointers): 6x mejora** - Eliminar string ops + hash lookups fue crítico
+3. **v3→v4 (Remover instrumentación): 4.7x mejora** - Timing code añade 3-5x overhead
+4. **Mejor configuración**: v4 con **2 threads = 4,434 ms** (4 threads es más lento por overhead)
+5. **Total speedup real: 32x** (no 71x; mediciones anteriores tenían bugs)
 
 ---
 
