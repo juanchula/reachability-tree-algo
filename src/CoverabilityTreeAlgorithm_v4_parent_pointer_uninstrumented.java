@@ -530,8 +530,8 @@ public class CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented {
             visitados.put(hashInicial, marcadoInicial);
             nodosExplorados.set(1);
 
-            // Cola para BFS
-            Queue<Marcado> cola = new LinkedList<>();
+            // Cola para BFS (thread-safe para BFS-level parallelism)
+            Queue<Marcado> cola = new ConcurrentLinkedQueue<>();
             cola.add(marcadoInicial);
 
             // Variables para feedback de progreso
@@ -563,42 +563,12 @@ public class CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented {
                 // Encontrar transiciones sensibilizadas
                 List<Transicion> transSensibilizadas = transicionesSensibilizadas(marcadoActual);
 
-                // Coarse-grained parallelism: ejecutar transiciones en paralelo
-                // Solo usar threads si hay suficientes transiciones para justificar overhead
-                final int THRESHOLD_TRANSICIONES = 3;
-
-                if (transSensibilizadas.size() < THRESHOLD_TRANSICIONES) {
-                    // Ejecución secuencial para pocas transiciones
-                    for (Transicion trans : transSensibilizadas) {
-                        NodoArbol nuevoNodo = dispararTransicion(trans, marcadoActual);
-
-                        // Si se creó un nuevo nodo (no visitado antes), agregarlo a la cola
-                        if (nuevoNodo != null) {
-                            cola.add(nuevoNodo.marcado);
-                        }
-                    }
-                } else {
-                    // Ejecución paralela para múltiples transiciones
-                    List<Future<NodoArbol>> futures = new ArrayList<>();
-                    for (Transicion trans : transSensibilizadas) {
-                        final Transicion transFinal = trans;
-                        final Marcado marcadoFinal = marcadoActual;
-                        futures.add(threadPool.submit(() -> {
-                            try {
-                                // Ejecutar subredes secuencialmente para evitar nested parallelism
-                                return dispararTransicionInterno(transFinal, marcadoFinal, false);
-                            } catch (Exception e) {
-                                throw new RuntimeException(e);
-                            }
-                        }));
-                    }
-
-                    // Recolectar resultados
-                    for (Future<NodoArbol> future : futures) {
-                        NodoArbol nuevoNodo = future.get();
-                        if (nuevoNodo != null) {
-                            cola.add(nuevoNodo.marcado);
-                        }
+                // Process transitions sequentially to avoid race conditions
+                // (parallelization happens inside dispararTransicionInterno)
+                for (Transicion trans : transSensibilizadas) {
+                    NodoArbol nuevoNodo = dispararTransicion(trans, marcadoActual);
+                    if (nuevoNodo != null) {
+                        cola.add(nuevoNodo.marcado);
                     }
                 }
             }

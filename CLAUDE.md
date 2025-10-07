@@ -443,6 +443,9 @@ Benchmark realizado con net_3_omega.json (146,930 nodos), 1 run por configuraci�
 4. **Mejor configuración**: v4 con **2 threads = 4,434 ms** (4 threads es más lento por overhead)
 5. **Total speedup real: 32x** (no 71x; mediciones anteriores tenían bugs)
 
+**⚠️ Limitación de paralelismo**:
+El algoritmo está fundamentalmente limitado por **Ley de Amdahl**: omega detection representa 94% del trabajo y es inherentemente serial. Máximo speedup teórico: 1.06x con infinitos threads. Ver `PARALLELISM_ANALYSIS.md` para análisis completo.
+
 ---
 
 ## Benchmarking
