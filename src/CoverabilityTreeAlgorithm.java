@@ -156,8 +156,7 @@ public class CoverabilityTreeAlgorithm {
 
         // Granular omega detection metrics
         AtomicLong timeOmegaEarlyCheck = new AtomicLong(0);
-        AtomicLong timeOmegaComputeAncestors = new AtomicLong(0);
-        AtomicLong timeOmegaTreeLookup = new AtomicLong(0);
+        AtomicLong timeOmegaLoopOverhead = new AtomicLong(0);  // Loop iteration, pointer deref, etc.
         AtomicLong timeOmegaCoveringCheck = new AtomicLong(0);
         AtomicLong timeOmegaMarkOmega = new AtomicLong(0);
         AtomicLong timeOmegaApplyMarks = new AtomicLong(0);
@@ -353,6 +352,8 @@ public class CoverabilityTreeAlgorithm {
          * 3. Terminación temprana si todas las plazas son ω
          */
         public List<Integer> detectarOmegas(List<Integer> estadoParcial, NodoArbol nodoPadre) {
+            long tFunctionStart = System.nanoTime();
+
             // Early termination: si todas las plazas ya son omega, no hay nada que hacer
             long t0 = System.nanoTime();
             boolean allOmega = true;
@@ -375,9 +376,11 @@ public class CoverabilityTreeAlgorithm {
             int ancestorCount = 0;
 
             while (ancestro != null) {
+                long tLoop = System.nanoTime();
                 ancestorCount++;
 
                 Marcado ancestroMarcado = ancestro.marcado;
+                timeOmegaLoopOverhead.addAndGet(System.nanoTime() - tLoop);
 
                 // Paso 1: Verificar si estadoParcial >= ancestroMarcado (componente a componente)
                 long t3 = System.nanoTime();
@@ -442,6 +445,12 @@ public class CoverabilityTreeAlgorithm {
                 }
             }
             timeOmegaApplyMarks.addAndGet(System.nanoTime() - t5);
+
+            // Track total function time for sanity checking
+            long tFunctionEnd = System.nanoTime();
+            long functionTotal = tFunctionEnd - tFunctionStart;
+            // Note: We don't track this separately, we'll compute it in metrics as
+            // omegaMs - (early + loop + covering + mark + apply)
 
             return estadoFinal;
         }
@@ -760,20 +769,27 @@ public class CoverabilityTreeAlgorithm {
 
             // Granular omega detection metrics
             double omegaEarlyMs = timeOmegaEarlyCheck.get() / 1_000_000.0;
+            double omegaLoopMs = timeOmegaLoopOverhead.get() / 1_000_000.0;
             double omegaCoveringMs = timeOmegaCoveringCheck.get() / 1_000_000.0;
             double omegaMarkMs = timeOmegaMarkOmega.get() / 1_000_000.0;
             double omegaApplyMs = timeOmegaApplyMarks.get() / 1_000_000.0;
+            double omegaMeasured = omegaEarlyMs + omegaLoopMs + omegaCoveringMs + omegaMarkMs + omegaApplyMs;
+            double omegaUnmeasured = omegaMs - omegaMeasured;
             int avgAncestors = nodosExplorados.get() > 0 ?
                 omegaAncestorCount.get() / nodosExplorados.get() : 0;
 
             System.out.printf("    └─ Early check:       %6.2f ms (%.1f%% del omega)\n",
                 omegaEarlyMs, 100.0 * omegaEarlyMs / omegaMs);
-            System.out.printf("    └─ Covering check:    %6.2f ms (%.1f%% del omega, avg %.1f ancestors/node)\n",
-                omegaCoveringMs, 100.0 * omegaCoveringMs / omegaMs, (double)avgAncestors);
+            System.out.printf("    └─ Loop overhead:     %6.2f ms (%.1f%% del omega, avg %.1f ancestors/node)\n",
+                omegaLoopMs, 100.0 * omegaLoopMs / omegaMs, (double)avgAncestors);
+            System.out.printf("    └─ Covering check:    %6.2f ms (%.1f%% del omega)\n",
+                omegaCoveringMs, 100.0 * omegaCoveringMs / omegaMs);
             System.out.printf("    └─ Mark omega:        %6.2f ms (%.1f%% del omega)\n",
                 omegaMarkMs, 100.0 * omegaMarkMs / omegaMs);
             System.out.printf("    └─ Apply marks:       %6.2f ms (%.1f%% del omega)\n",
                 omegaApplyMs, 100.0 * omegaApplyMs / omegaMs);
+            System.out.printf("    └─ Unmeasured:        %6.2f ms (%.1f%% del omega) [timing overhead, misc]\n",
+                omegaUnmeasured, 100.0 * omegaUnmeasured / omegaMs);
 
             System.out.printf("  Hash:             %6.2f ms (%.1f%% del acumulado)\n",
                 hashMs, 100.0 * hashMs / totalAccumulated);
