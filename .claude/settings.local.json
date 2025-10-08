@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(javac:*)",
+      "Bash(java:*)",
+      "Bash(git stash:*)",
+      "Bash(chmod:*)",
+      "Bash(./bench_optimized.sh:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
