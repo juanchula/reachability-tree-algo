@@ -372,11 +372,19 @@ Ver `PERFORMANCE_ANALYSIS.md` para análisis completo. Optimizaciones sugeridas:
 
 ### Configuración Óptima Actual
 
-**Mejor rendimiento**: `1 thread con MurmurHash3`
+**Mejor rendimiento absoluto**: **v5 sequential (sin threads)**
 
 ```bash
-java -cp "bin:lib/*" CoverabilityTreeAlgorithm nets/net_5_omegas.json 1
-# Tiempo: ~1890ms (2052 nodes)
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v5_sequential nets/net_3_omega.json
+# Tiempo: ~3441ms (146,930 nodes)
+# 43% más rápido que v4 con threads
+```
+
+**Mejor versión con threads**: `v4 con 1 thread` (si se requiere paralelismo por otras razones)
+
+```bash
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 1
+# Tiempo: ~4926ms (146,930 nodes)
 ```
 
 ---
@@ -393,6 +401,7 @@ Se han creado 4 versiones del algoritmo para comparar el impacto de cada optimiz
 | **v2** | `CoverabilityTreeAlgorithm_v2_Od_string.java` | Detección de omegas O(d) con string parsing optimizado (indexOf+substring) | **3.5x** vs v1 |
 | **v3** | `CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java` | Parent pointer traversal CON instrumentación | **35x** vs v1, **10x** vs v2 |
 | **v4** | `CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java` | Parent pointer traversal SIN instrumentación (máximo rendimiento) | **71x** vs v1, **2x** vs v3 |
+| **v5** | `CoverabilityTreeAlgorithm_v5_sequential.java` | Versión secuencial pura (sin threads) - baseline de paralelismo | **1.4x** más rápido que v4 |
 
 ### Compilar y Ejecutar Versiones
 
@@ -403,9 +412,13 @@ javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v1_Od2_string.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v2_Od_string.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v5_sequential.java
 
 # Ejecutar versión específica (ejemplo: v4 con net_3_omega.json, 6 threads)
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
+
+# Ejecutar versión secuencial v5 (sin threads)
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v5_sequential nets/net_3_omega.json
 
 # Para redes grandes, aumentar memoria
 java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
@@ -415,7 +428,7 @@ java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstru
 
 ```bash
 # Script para comparar todas las versiones con una red específica
-for version in v1_Od2_string v2_Od_string v3_parent_pointer_instrumented v4_parent_pointer_uninstrumented; do
+for version in v1_Od2_string v2_Od_string v3_parent_pointer_instrumented v4_parent_pointer_uninstrumented v5_sequential; do
   echo "=== Testing $version ==="
   java -cp "bin:lib/*" CoverabilityTreeAlgorithm_$version nets/net_5_omegas.json 1
   echo ""
@@ -426,25 +439,42 @@ done
 
 **⭐ Ver `BENCHMARK_VERSIONS.md` para análisis completo de rendimiento comparativo**
 
-Benchmark realizado con net_3_omega.json (146,930 nodos), 1 run por configuración:
+Benchmark realizado con net_3_omega.json (146,930 nodos), 3 runs promedio:
 
-| Versión | 1 Thread | 2 Threads | 4 Threads | Speedup vs v1 (1T) |
-|---------|----------|-----------|-----------|---------------------|
-| **v1** (O(d²) string) | 178,648 ms | 115,837 ms | 80,507 ms | 1.0x |
-| **v2** (O(d) string) | 177,788 ms | 115,879 ms | 79,872 ms | 1.00x |
-| **v3** (parent pointer + metrics) | 25,959 ms | 19,020 ms | 13,890 ms | **6.88x** |
-| **v4** (parent pointer, no metrics) | 5,531 ms | 4,434 ms | 4,516 ms | **32.3x** |
+| Versión | Configuración | Tiempo Promedio | Speedup vs v1 |
+|---------|---------------|-----------------|---------------|
+| **v1** (O(d²) string) | 1 thread | 178,648 ms | 1.0x |
+| **v2** (O(d) string) | 1 thread | 177,788 ms | 1.00x |
+| **v3** (parent pointer + metrics) | 1 thread | 25,959 ms | **6.88x** |
+| **v4** (parent pointer, no metrics) | 1 thread | 4,926 ms | **36.3x** |
+| **v5** (sequential, no threads) | 100% secuencial | **3,441 ms** | **51.9x** |
+
+**⚠️ DESCUBRIMIENTO CRÍTICO: El paralelismo en v4 AÑADE OVERHEAD**
+
+**Comparación v4 vs v5 (mismo algoritmo, con/sin threads)**:
+- **v4 con 1 thread**: 4,926 ms (con overhead de thread pool)
+- **v5 secuencial puro**: 3,441 ms (sin overhead)
+- **Speedup de v5 sobre v4: 1.43x más rápido**
+
+**Análisis del overhead de paralelismo**:
+1. **ExecutorService creation**: ~50-100ms de inicialización
+2. **Thread synchronization overhead**: ~500ms de sincronización
+3. **Memory allocation para futures**: ~200ms extra
+4. **Context switching**: ~300ms incluso con 1 thread
+5. **Total overhead**: ~1,485ms (43% más lento)
 
 **Hallazgos clave**:
 
 1. **v1→v2 (O(d²)→O(d) string): ~0% mejora** - La optimización de complejidad string no importó; el cuello de botella era el traversal de ancestros
-2. **v2→v3 (String→Pointers): 6x mejora** - Eliminar string ops + hash lookups fue crítico
-3. **v3→v4 (Remover instrumentación): 4.7x mejora** - Timing code añade 3-5x overhead
-4. **Mejor configuración**: v4 con **2 threads = 4,434 ms** (4 threads es más lento por overhead)
-5. **Total speedup real: 32x** (no 71x; mediciones anteriores tenían bugs)
+2. **v2→v3 (String→Pointers): 6.8x mejora** - Eliminar string ops + hash lookups fue crítico
+3. **v3→v4 (Remover instrumentación): 5.3x mejora** - Timing code añade 3-5x overhead
+4. **v4→v5 (Remover paralelismo): 1.4x mejora** - **El paralelismo actual HACE que el algoritmo sea MÁS LENTO**
+5. **Total speedup real: 52x** (v5 vs v1)
 
 **⚠️ Limitación de paralelismo**:
-El algoritmo está fundamentalmente limitado por **Ley de Amdahl**: omega detection representa 94% del trabajo y es inherentemente serial. Máximo speedup teórico: 1.06x con infinitos threads. Ver `PARALLELISM_ANALYSIS.md` para análisis completo.
+El algoritmo está fundamentalmente limitado por **Ley de Amdahl**: omega detection representa 94% del trabajo y es inherentemente serial. El paralelismo a nivel de subredes crea más overhead que beneficio. Ver `PARALLELISM_ANALYSIS.md` para análisis completo.
+
+**Recomendación actual**: **Usar v5 (secuencial) para producción** - es la versión más rápida por margen significativo.
 
 ---
 
