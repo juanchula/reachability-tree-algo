@@ -5,7 +5,8 @@
       "Bash(java:*)",
       "Bash(git stash:*)",
       "Bash(chmod:*)",
-      "Bash(./bench_optimized.sh:*)"
+      "Bash(./bench_optimized.sh:*)",
+      "Bash(mkdir:*)"
     ],
     "deny": [],
     "ask": []

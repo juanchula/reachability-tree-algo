@@ -11,6 +11,8 @@ Implementación completa en Java de un algoritmo que construye el árbol de cobe
 - `src/CoverabilityTreeAlgorithm_v2_Od_string.java` - Detección de omegas O(d) con string parsing optimizado
 - `src/CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java` - Parent pointer traversal con instrumentación
 - `src/CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java` - Parent pointer traversal sin instrumentación (máximo rendimiento)
+- `src/CoverabilityTreeAlgorithm_v5_sequential.java` - Versión secuencial pura (baseline de paralelismo)
+- `src/CoverabilityTreeAlgorithm_v6_firings_queue.java` - Versión con cola de disparos (marcado + transición)
 
 ## Objetivo
 
@@ -402,6 +404,7 @@ Se han creado 4 versiones del algoritmo para comparar el impacto de cada optimiz
 | **v3** | `CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java` | Parent pointer traversal CON instrumentación | **35x** vs v1, **10x** vs v2 |
 | **v4** | `CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java` | Parent pointer traversal SIN instrumentación (máximo rendimiento) | **71x** vs v1, **2x** vs v3 |
 | **v5** | `CoverabilityTreeAlgorithm_v5_sequential.java` | Versión secuencial pura (sin threads) - baseline de paralelismo | **1.4x** más rápido que v4 |
+| **v6** | `CoverabilityTreeAlgorithm_v6_firings_queue.java` | Versión con cola de disparos (marcado + transición) - arquitectura alternativa | **Equivalente** a v5 |
 
 ### Compilar y Ejecutar Versiones
 
@@ -413,12 +416,16 @@ javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v2_Od_string.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented.java
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v5_sequential.java
+javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v6_firings_queue.java
 
 # Ejecutar versión específica (ejemplo: v4 con net_3_omega.json, 6 threads)
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
 
 # Ejecutar versión secuencial v5 (sin threads)
 java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v5_sequential nets/net_3_omega.json
+
+# Ejecutar versión v6 con cola de disparos (sin threads)
+java -cp "bin:lib/*" CoverabilityTreeAlgorithm_v6_firings_queue nets/net_3_omega.json
 
 # Para redes grandes, aumentar memoria
 java -Xmx4g -cp "bin:lib/*" CoverabilityTreeAlgorithm_v4_parent_pointer_uninstrumented nets/net_3_omega.json 6
@@ -668,4 +675,54 @@ Comentar las siguientes secciones en `CoverabilityTreeAlgorithm.java`:
 **Validación**:
 - `net_2.json`: 22 nodos (antes: 12 con omegas incorrectos)
 - `net_3_omega.json`: 28 nodos con omegas solo donde corresponde
+
+---
+
+### 2025-01-11: Implementación Versión 6 - Cola de Disparos (Nueva Arquitectura)
+
+**Objetivo**: Implementar un enfoque alternativo donde el trabajo se gestiona como una cola de "Firings" (marcado + transición) en lugar de una cola de marcados.
+
+**Cambios arquitectónicos implementados**:
+
+1. **Clase Firing**: Representa trabajo explícito como `(marcado, transición)`
+   ```java
+   static class Firing {
+       Marcado fromMarking;
+       Transicion transition;
+   }
+   ```
+
+2. **Gestión de trabajo**: `Queue<Firing>` en lugar de `Queue<Marcado>`
+   - Cada item representa exactamente una acción a ejecutar
+   - Computación lazy de transiciones sensibilizadas (solo cuando se necesita)
+   - Flujo más explícito: dequeue firing → ejecutar → queue nuevos firings
+
+3. **Construcción del árbol**: Mantiene estructura y resultados idénticos
+   - Mismo algoritmo de omega detection con parent pointers
+   - Mismo hash-based deduplication con MurmurHash3
+   - Mismo proceso de subdisparos secuenciales por subred
+
+**Resultados de validación**:
+
+| Red | Nodos Esperados | v5 Sequential | v6 Firings Queue | Resultado |
+|-----|-----------------|---------------|------------------|-----------|
+| net_2.json | 22 | 22 nodos, 17ms | 22 nodos, 17ms | ✅ **Idéntico** |
+| net_3_omega.json | 146,930 | 146,930 nodos, 3,788ms | 146,930 nodos, 3,754ms | ✅ **Idéntico** |
+
+**Análisis de rendimiento**:
+- **Diferencia de tiempo**: ~1% (v6 ligeramente más rápido)
+- **Consumo de memoria**: Equivalente
+- **Complejidad arquitectónica**: v6 más explícito pero con overhead adicional de objetos Firing
+
+**Ventajas del enfoque v6**:
+- ✅ **Representación explícita del trabajo**: Cada queue item es una acción clara
+- ✅ **Computación lazy**: Solo calcula transiciones sensibilizadas cuando necesario
+- ✅ **Claridad del flujo**: Más fácil entender qué acción se está ejecutando
+- ✅ **Base para paralelismo**: Estructura natural para coarse-grained parallelism
+
+**Desventajas**:
+- ⚠️ **Overhead de objetos**: Creación adicional de objetos Firing
+- ⚠️ **Complejidad añadida**: Más código sin ganancias de rendimiento significativas
+
+**Conclusión**: La implementación v6 demuestra que la arquitectura de cola de disparos es funcionalmente equivalente a la de cola de marcados, pero no ofrece mejoras de rendimiento sustanciales. Sin embargo, proporciona una base más clara para futuras optimizaciones de paralelismo coarse-grained.
 ```
