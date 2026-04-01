@@ -14,6 +14,7 @@ typedef struct work_item {
 struct thread_pool {
     work_item_t *work_first;
     work_item_t *work_last;
+    pthread_t *threads;
     pthread_mutex_t work_mutex;
     pthread_cond_t work_cond;
     pthread_cond_t working_cond;
@@ -80,19 +81,39 @@ thread_pool_t* thread_pool_create(size_t num_threads) {
 
     pool->work_first = NULL;
     pool->work_last = NULL;
+    pool->threads = calloc(num_threads, sizeof(pthread_t));
     pool->working_cnt = 0;
     pool->thread_cnt = num_threads;
     pool->stop = false;
+
+    if (pool->threads == NULL) {
+        free(pool);
+        return NULL;
+    }
 
     pthread_mutex_init(&pool->work_mutex, NULL);
     pthread_cond_init(&pool->work_cond, NULL);
     pthread_cond_init(&pool->working_cond, NULL);
 
     // Create worker threads
-    pthread_t thread;
     for (size_t i = 0; i < num_threads; i++) {
-        pthread_create(&thread, NULL, thread_pool_worker, pool);
-        pthread_detach(thread);
+        if (pthread_create(&pool->threads[i], NULL, thread_pool_worker, pool) != 0) {
+            pthread_mutex_lock(&pool->work_mutex);
+            pool->stop = true;
+            pthread_cond_broadcast(&pool->work_cond);
+            pthread_mutex_unlock(&pool->work_mutex);
+
+            for (size_t j = 0; j < i; j++) {
+                pthread_join(pool->threads[j], NULL);
+            }
+
+            pthread_mutex_destroy(&pool->work_mutex);
+            pthread_cond_destroy(&pool->work_cond);
+            pthread_cond_destroy(&pool->working_cond);
+            free(pool->threads);
+            free(pool);
+            return NULL;
+        }
     }
 
     return pool;
@@ -150,8 +171,11 @@ void thread_pool_destroy(thread_pool_t *pool) {
     pthread_cond_broadcast(&pool->work_cond);
     pthread_mutex_unlock(&pool->work_mutex);
 
-    // Give threads time to exit
     thread_pool_wait(pool);
+
+    for (size_t i = 0; i < pool->thread_cnt; i++) {
+        pthread_join(pool->threads[i], NULL);
+    }
 
     // Clean up remaining work
     work_item_t *item = pool->work_first;
@@ -165,5 +189,6 @@ void thread_pool_destroy(thread_pool_t *pool) {
     pthread_cond_destroy(&pool->work_cond);
     pthread_cond_destroy(&pool->working_cond);
 
+    free(pool->threads);
     free(pool);
 }

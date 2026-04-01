@@ -332,7 +332,7 @@ tree_node_t* build_coverability_tree(algorithm_ctx_t *ctx) {
 void print_statistics(const stats_t *stats) {
     printf("\n=== Estadísticas ===\n");
     printf("Nodos explorados: %d\n", stats->nodes_explored);
-    printf("Tiempo de ejecución: %ld ms\n", stats->execution_time_ms);
+    printf("Tiempo de ejecución: %lld ms\n", (long long)stats->execution_time_ms);
     printf("Marcados únicos (por hash): %d\n", stats->unique_markings);
     printf("Total batches: %d\n", stats->total_batches);
 
