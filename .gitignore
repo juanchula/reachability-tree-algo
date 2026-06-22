@@ -1,8 +1,12 @@
 ### IntelliJ IDEA ###
+.idea/
 out/
 !**/src/main/**/out/
 !**/src/test/**/out/
 .kotlin
+*.iml
+*.ipr
+*.iws
 
 ### Eclipse ###
 .apt_generated
@@ -26,8 +30,14 @@ bin/
 ### VS Code ###
 .vscode/
 
+### Claude Code local settings ###
+.claude/
+
 ### Mac OS ###
 .DS_Store
+
+### Build artifacts ###
+*.dot
 benchmark_results/
 coverability_tree_c/build/
 coverability_tree_c/covtree
