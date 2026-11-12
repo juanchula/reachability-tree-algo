@@ -37,6 +37,8 @@ bin/
 .DS_Store
 
 ### Build artifacts ###
+target/
+__pycache__/
 *.dot
 benchmark_results/
 coverability_tree_c/build/

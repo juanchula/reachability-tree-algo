@@ -39,7 +39,7 @@ NET_PATH="$NET"
 {
   echo "# V4 reproducible run"
   echo
-  echo "- Fecha: $(date -Iseconds)"
+  echo "- Fecha: $(date '+%Y-%m-%dT%H:%M:%S%z')"
   echo "- Red: $NET_PATH"
   echo "- Threads: $THREADS"
   echo "- Batch_size: $BATCH_SIZE"

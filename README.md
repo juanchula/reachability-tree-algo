@@ -1,10 +1,6 @@
 # V4 — reachability-tree-algo
 
-[![Build Java](https://img.shields.io/badge/build-mvn%20clean%20package-blue)](https://maven.apache.org/)
-[![Build C](https://img.shields.io/badge/build-make-lightgrey)](https://www.gnu.org/software/make/)
-[![License](https://img.shields.io/badge/license-Academic-green)](#licencia)
-
-Versión final del trabajo de tesis sobre construcción del árbol de cobertura
+Versión final del Proyecto Integrador sobre construcción del árbol de cobertura
 (coverability tree) de redes de Petri. Contiene la evolución completa de la
 implementación en Java (v1 a v10) y la versión final optimizada en C
 (`coverability_tree_c`). La estrategia algorítmica es **batch parallelism
@@ -12,7 +8,7 @@ sobre la red completa**, con `parent pointers` para la detección de
 cubrimiento, MurmurHash3 para deduplicación de marcados y un *thread pool*
 persistente para evitar el costo de crear/destruir hilos por tarea.
 
-## Relación con el resto de la tesis
+## Relación con las otras versiones
 
 - **V1** — `JP2620/ThesisPetrinet` — prototipo Python, división por plazas I/O.
 - **V2** — `juanchula/tesis-arbol-alcanzabilidad` — migración a Python con
@@ -21,7 +17,7 @@ persistente para evitar el costo de crear/destruir hilos por tarea.
   `ForkJoinPool` y `OmegaDetector` propio.
 - **V4** (este repo) — Java v1–v10 + C final, paralelismo por lotes sobre la
   red completa.
-- **Tesis LaTeX** — `juanchula/tesis-latex` — documento final y papers
+- **Informe LaTeX** — `juanchula/tesis-latex` — documento final y papers
   académicos.
 
 V4 es la base de los resultados finales. La versión C (`coverability_tree`) es
@@ -31,28 +27,25 @@ acotados comparables.
 ## Requisitos
 
 - Java 11 o superior para las versiones Java.
-- Maven 3.8+ o `javac` directo.
 - GCC/Clang con `pthreads` para V4-C.
-- `make`.
-- Opcional: TINA para comparaciones externas (`brew install tina` o binario en
-  `/Applications/nd.app/Contents/MacOS/bin/tina`).
+- `make` para compilar C con el Makefile; Python 3.8+ para la prueba de humo.
+- Opcional: TINA para comparaciones externas. En la máquina de desarrollo se
+  encuentra en `/Applications/nd.app/Contents/MacOS/bin/tina`; consulte la
+  distribución oficial para instalarlo en otro entorno.
 
 ## Compilación
 
-### Java v10 (versión recomendada para producción)
-
-```bash
-mvn clean package
-```
-
-El JAR resultante queda en `target/`.
-
-### Java v10 (compilación directa)
+### Java v10
 
 ```bash
 mkdir -p bin
 javac -cp "lib/*" -d bin src/CoverabilityTreeAlgorithm_v10_batch_parallel.java
 ```
+
+Ejecute los comandos desde la raíz de este repositorio. Las dependencias Java
+están en `lib/`. **No use `mvn package` como compilación de V4:** el `pom.xml`
+actual busca `src/main/java`, pero las implementaciones están en `src/`; en la
+comprobación local Maven terminó con éxito y produjo un JAR vacío.
 
 ### V4-C (binario final de mayor rendimiento)
 
@@ -61,7 +54,9 @@ cd coverability_tree_c
 make
 ```
 
-El binario queda en `coverability_tree_c/coverability_tree`.
+Desde la raíz del repositorio, el binario queda en
+`coverability_tree_c/coverability_tree`. Vuelva a la raíz con `cd ..` antes de
+ejecutar los ejemplos siguientes.
 
 ## Ejecución
 
@@ -82,32 +77,14 @@ Argumentos: `<archivo.json> [num_threads] [batch_size]`.
   nets/net_2.json 4 100
 ```
 
-Argumentos: `<archivo.json> <num_threads> <batch_size>`.
+Argumentos: `<archivo.json> [num_threads] [batch_size]`; valores por defecto
+de C: 4 hilos y lote 100. Use enteros positivos para ambos parámetros.
 
 ## Formato de entrada
 
-JSON con la siguiente estructura:
-
-```json
-{
-  "M0": [1, 0, 0, 0, 0, 0, 0, 0, 0],
-  "I_minus": [
-    [1, 0, 0, 0, 0, 0, 0],
-    [0, 1, 0, 0, 0, 0, 0]
-  ],
-  "I_plus": [
-    [0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0]
-  ],
-  "subnet_definitions": [
-    {
-      "id": 0,
-      "place_indices": [0, 7, 8],
-      "trans_indices": [0, 4, 5, 6]
-    }
-  ]
-}
-```
+Para un ejemplo completo y ejecutable, consulte [`nets/net_2.json`](nets/net_2.json).
+Las dos matrices deben tener una fila por plaza de `M0` y la misma cantidad de
+columnas, una por transición.
 
 - `M0`: marcado inicial (vector de tokens por plaza).
 - `I_minus`, `I_plus`: matrices de incidencia.
@@ -116,28 +93,53 @@ JSON con la siguiente estructura:
 
 ## Salida
 
-- `reachability_tree.dot`: archivo Graphviz con el árbol de cobertura
-  (omitido automáticamente si supera los 10.000 nodos para evitar OOM).
 - Métricas en consola: nodos explorados, tiempo de ejecución, marcados únicos.
+- Los ejecutables Java v10 y C mantienen el árbol en memoria, pero sus CLI no
+  exportan sus vectores ni arcos a DOT. No confunda el conteo con un grafo
+  completo de disparos: los enlaces hacia marcados ya visitados no se conservan
+  en el árbol observado.
 
-## Pruebas y benchmarks
+En la prueba local del 12-11-2026, V4-C con `nets/net_2.json`, 2 hilos y
+lote 100 informó 22 nodos y 22 marcados únicos por hash. La deduplicación
+compara hashes, no vectores completos: una colisión es una limitación conocida.
+Ese conteo por sí solo no demuestra equivalencia con otra herramienta.
+
+## Prueba rápida
+
+Desde la raíz del repositorio:
 
 ```bash
-# Comparar versiones Java históricas
-./benchmark_versions_single.sh
-
-# Probar una red con varios conteos de hilos
-./benchmark.sh nets/net_2.json 5 8
-
-# Comparación completa con TINA
-./benchmark_completo.sh
-
-# Comparación simplificada con TINA
-./benchmark_tina_comparison.sh
-
-# Script de reproducibilidad para revisión
-./scripts/run_reproducible.sh --net nets/net_2.json --threads 4
+python3 tests/smoke_v4.py
 ```
+
+La prueba compila Java v10 y C en un directorio temporal, ejecuta `net_2.json`
+(22 nodos y hashes únicos) y un ejemplo mínimo con crecimiento no acotado
+(2 nodos y hashes únicos), y comprueba el error por archivo inexistente. Es una
+prueba de humo, no una prueba de igualdad de vectores, validación formal de ω ni
+medición de rendimiento. No modifica los algoritmos ni requiere TINA.
+
+Para guardar logs de una ejecución de ambas implementaciones:
+
+```bash
+./scripts/run_reproducible.sh --net nets/net_2.json --threads 4 --batch-size 100 --output benchmark_results/revision
+```
+
+El script compila y escribe logs y `summary.md` en el directorio indicado;
+use uno nuevo para no sobrescribir una ejecución anterior. Los tiempos de una
+sola corrida incluyen condiciones distintas y no constituyen una comparación
+de rendimiento. Otros `benchmark*.sh` son históricos; no se han verificado aquí
+como una suite automática completa.
+
+## Límites conocidos
+
+- Java v10 y C deduplican por hash, sin comparar el vector completo al detectar
+  coincidencias: una colisión puede descartar un marcado distinto.
+- En C la tabla de visitados tiene 100.000 buckets fijos y usa listas encadenadas;
+  no se redimensiona. El árbol sí se redimensiona. El comportamiento con grandes redes requiere
+  pruebas específicas; no extrapolar desde `net_2.json`.
+- Las comparaciones documentadas son sobre redes y herramientas concretas;
+  igualdad de conteos no demuestra equivalencia general. El tratamiento de ω
+  no cuenta aquí con una demostración formal completa.
 
 ## Estructura del repositorio
 
@@ -145,7 +147,7 @@ JSON con la siguiente estructura:
 .
 ├── README.md                       # Este archivo
 ├── BENCHMARK.md                    # Documentación de benchmarks
-├── pom.xml                         # Configuración Maven
+├── pom.xml                         # Configuración Maven histórica (ver advertencia)
 ├── src/                            # Implementaciones Java v1–v10
 │   ├── CoverabilityTreeAlgorithm_v1_Od2_string.java
 │   ├── CoverabilityTreeAlgorithm_v2_Od_string.java
@@ -160,6 +162,7 @@ JSON con la siguiente estructura:
 │   └── Makefile
 ├── nets/                           # Redes de prueba
 ├── lib/                            # Jackson + Guava
+├── tests/smoke_v4.py               # Prueba de humo Java v10 y C
 ├── scripts/                        # Scripts de reproducibilidad
 ├── benchmark*.sh                   # Scripts de benchmark
 ├── comparacion_rapida.sh
@@ -179,9 +182,9 @@ JSON con la siguiente estructura:
 
 ## Estado del proyecto
 
-- **Implementación**: completa y validada en redes acotadas contra TINA.
-- **Tests**: cobertura de los componentes principales en `ImprovedOmegaDetectionTest` (V3, complementario).
-- **Benchmarks reproducibles**: ver `benchmark.sh` y `scripts/run_reproducible.sh`.
+- **Implementación**: Java v10 y C contrastadas con TINA en los casos documentados; no se afirma corrección general.
+- **Tests**: prueba de humo local `tests/smoke_v4.py`; los tests de V3 pertenecen a otro repositorio.
+- **Ejecución con logs**: `scripts/run_reproducible.sh`; no reemplaza una campaña estadística.
 - **Última campaña S3PR cross-version**: ver `docs/evidence/campania-s3pr-real-20260603.md`.
 
 ## Licencia
