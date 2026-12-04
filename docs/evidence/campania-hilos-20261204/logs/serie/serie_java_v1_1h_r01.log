@@ -1,0 +1,134 @@
+# java -cp /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/clases:/Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/lib/* CoverabilityTreeAlgorithm_v1_Od2_string /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json 1
+# codigo=0 wall_ms=193134.67
+Leyendo red de Petri desde: /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json
+Número de threads: 1
+
+Construyendo árbol de cobertura...
+
+[2s] Nodos explorados: 24042 | Cola: 224 | Velocidad: 0 nodos/s
+[4s] Nodos explorados: 33807 | Cola: 214 | Velocidad: 4882 nodos/s
+[6s] Nodos explorados: 40580 | Cola: 225 | Velocidad: 3386 nodos/s
+[8s] Nodos explorados: 45468 | Cola: 231 | Velocidad: 2444 nodos/s
+[10s] Nodos explorados: 50265 | Cola: 251 | Velocidad: 2398 nodos/s
+[12s] Nodos explorados: 54544 | Cola: 255 | Velocidad: 2139 nodos/s
+[14s] Nodos explorados: 58164 | Cola: 253 | Velocidad: 1810 nodos/s
+[16s] Nodos explorados: 61617 | Cola: 255 | Velocidad: 1726 nodos/s
+[18s] Nodos explorados: 65060 | Cola: 247 | Velocidad: 1721 nodos/s
+[20s] Nodos explorados: 68053 | Cola: 235 | Velocidad: 1496 nodos/s
+[22s] Nodos explorados: 70933 | Cola: 217 | Velocidad: 1440 nodos/s
+[24s] Nodos explorados: 73667 | Cola: 220 | Velocidad: 1367 nodos/s
+[26s] Nodos explorados: 76223 | Cola: 212 | Velocidad: 1278 nodos/s
+[28s] Nodos explorados: 78691 | Cola: 226 | Velocidad: 1234 nodos/s
+[30s] Nodos explorados: 81051 | Cola: 215 | Velocidad: 1180 nodos/s
+[32s] Nodos explorados: 83149 | Cola: 188 | Velocidad: 1049 nodos/s
+[34s] Nodos explorados: 85366 | Cola: 183 | Velocidad: 1108 nodos/s
+[36s] Nodos explorados: 87414 | Cola: 173 | Velocidad: 1024 nodos/s
+[38s] Nodos explorados: 89432 | Cola: 157 | Velocidad: 1009 nodos/s
+[40s] Nodos explorados: 91030 | Cola: 149 | Velocidad: 799 nodos/s
+[42s] Nodos explorados: 92755 | Cola: 131 | Velocidad: 862 nodos/s
+[44s] Nodos explorados: 94459 | Cola: 127 | Velocidad: 852 nodos/s
+[46s] Nodos explorados: 96068 | Cola: 104 | Velocidad: 804 nodos/s
+[48s] Nodos explorados: 97666 | Cola: 138 | Velocidad: 799 nodos/s
+[50s] Nodos explorados: 99154 | Cola: 140 | Velocidad: 744 nodos/s
+[52s] Nodos explorados: 100549 | Cola: 136 | Velocidad: 697 nodos/s
+[54s] Nodos explorados: 101838 | Cola: 124 | Velocidad: 644 nodos/s
+[56s] Nodos explorados: 103098 | Cola: 113 | Velocidad: 630 nodos/s
+[58s] Nodos explorados: 104353 | Cola: 108 | Velocidad: 627 nodos/s
+[60s] Nodos explorados: 105565 | Cola: 106 | Velocidad: 605 nodos/s
+[62s] Nodos explorados: 106736 | Cola: 112 | Velocidad: 585 nodos/s
+[64s] Nodos explorados: 107865 | Cola: 105 | Velocidad: 564 nodos/s
+[66s] Nodos explorados: 108952 | Cola: 100 | Velocidad: 543 nodos/s
+[68s] Nodos explorados: 110033 | Cola: 104 | Velocidad: 540 nodos/s
+[70s] Nodos explorados: 110996 | Cola: 100 | Velocidad: 481 nodos/s
+[72s] Nodos explorados: 111976 | Cola: 100 | Velocidad: 489 nodos/s
+[74s] Nodos explorados: 112946 | Cola: 99 | Velocidad: 485 nodos/s
+[76s] Nodos explorados: 113781 | Cola: 101 | Velocidad: 417 nodos/s
+[78s] Nodos explorados: 114555 | Cola: 95 | Velocidad: 387 nodos/s
+[80s] Nodos explorados: 115480 | Cola: 104 | Velocidad: 462 nodos/s
+[82s] Nodos explorados: 116351 | Cola: 99 | Velocidad: 435 nodos/s
+[84s] Nodos explorados: 117206 | Cola: 100 | Velocidad: 427 nodos/s
+[86s] Nodos explorados: 118022 | Cola: 95 | Velocidad: 408 nodos/s
+[88s] Nodos explorados: 118803 | Cola: 93 | Velocidad: 390 nodos/s
+[90s] Nodos explorados: 119595 | Cola: 102 | Velocidad: 395 nodos/s
+[92s] Nodos explorados: 120351 | Cola: 95 | Velocidad: 378 nodos/s
+[94s] Nodos explorados: 121116 | Cola: 93 | Velocidad: 382 nodos/s
+[96s] Nodos explorados: 121826 | Cola: 93 | Velocidad: 354 nodos/s
+[98s] Nodos explorados: 122563 | Cola: 92 | Velocidad: 368 nodos/s
+[100s] Nodos explorados: 123295 | Cola: 92 | Velocidad: 365 nodos/s
+[102s] Nodos explorados: 123955 | Cola: 93 | Velocidad: 329 nodos/s
+[104s] Nodos explorados: 124609 | Cola: 80 | Velocidad: 326 nodos/s
+[106s] Nodos explorados: 125308 | Cola: 83 | Velocidad: 349 nodos/s
+[108s] Nodos explorados: 125952 | Cola: 84 | Velocidad: 321 nodos/s
+[110s] Nodos explorados: 126631 | Cola: 78 | Velocidad: 339 nodos/s
+[112s] Nodos explorados: 127329 | Cola: 76 | Velocidad: 348 nodos/s
+[114s] Nodos explorados: 127998 | Cola: 68 | Velocidad: 334 nodos/s
+[116s] Nodos explorados: 128667 | Cola: 59 | Velocidad: 334 nodos/s
+[118s] Nodos explorados: 129188 | Cola: 61 | Velocidad: 260 nodos/s
+[120s] Nodos explorados: 129839 | Cola: 57 | Velocidad: 325 nodos/s
+[122s] Nodos explorados: 130480 | Cola: 59 | Velocidad: 319 nodos/s
+[124s] Nodos explorados: 131042 | Cola: 66 | Velocidad: 280 nodos/s
+[126s] Nodos explorados: 131658 | Cola: 68 | Velocidad: 307 nodos/s
+[128s] Nodos explorados: 132256 | Cola: 64 | Velocidad: 298 nodos/s
+[130s] Nodos explorados: 132829 | Cola: 64 | Velocidad: 286 nodos/s
+[132s] Nodos explorados: 133407 | Cola: 72 | Velocidad: 288 nodos/s
+[134s] Nodos explorados: 133928 | Cola: 74 | Velocidad: 260 nodos/s
+[136s] Nodos explorados: 134469 | Cola: 85 | Velocidad: 270 nodos/s
+[138s] Nodos explorados: 134982 | Cola: 90 | Velocidad: 255 nodos/s
+[140s] Nodos explorados: 135454 | Cola: 94 | Velocidad: 235 nodos/s
+[142s] Nodos explorados: 135914 | Cola: 99 | Velocidad: 229 nodos/s
+[144s] Nodos explorados: 136331 | Cola: 102 | Velocidad: 208 nodos/s
+[146s] Nodos explorados: 136787 | Cola: 100 | Velocidad: 227 nodos/s
+[148s] Nodos explorados: 137230 | Cola: 107 | Velocidad: 221 nodos/s
+[150s] Nodos explorados: 137637 | Cola: 96 | Velocidad: 203 nodos/s
+[152s] Nodos explorados: 138073 | Cola: 93 | Velocidad: 218 nodos/s
+[154s] Nodos explorados: 138495 | Cola: 97 | Velocidad: 210 nodos/s
+[156s] Nodos explorados: 138788 | Cola: 100 | Velocidad: 146 nodos/s
+[158s] Nodos explorados: 139247 | Cola: 96 | Velocidad: 229 nodos/s
+[160s] Nodos explorados: 139685 | Cola: 88 | Velocidad: 218 nodos/s
+[162s] Nodos explorados: 140149 | Cola: 90 | Velocidad: 231 nodos/s
+[164s] Nodos explorados: 140604 | Cola: 83 | Velocidad: 227 nodos/s
+[166s] Nodos explorados: 141064 | Cola: 87 | Velocidad: 230 nodos/s
+[168s] Nodos explorados: 141523 | Cola: 80 | Velocidad: 229 nodos/s
+[170s] Nodos explorados: 141988 | Cola: 78 | Velocidad: 232 nodos/s
+[172s] Nodos explorados: 142451 | Cola: 82 | Velocidad: 231 nodos/s
+[174s] Nodos explorados: 142908 | Cola: 72 | Velocidad: 228 nodos/s
+[176s] Nodos explorados: 143366 | Cola: 65 | Velocidad: 228 nodos/s
+[178s] Nodos explorados: 143827 | Cola: 61 | Velocidad: 230 nodos/s
+[180s] Nodos explorados: 144238 | Cola: 55 | Velocidad: 205 nodos/s
+[182s] Nodos explorados: 144686 | Cola: 50 | Velocidad: 223 nodos/s
+[184s] Nodos explorados: 145130 | Cola: 46 | Velocidad: 221 nodos/s
+[186s] Nodos explorados: 145567 | Cola: 40 | Velocidad: 218 nodos/s
+[188s] Nodos explorados: 145990 | Cola: 31 | Velocidad: 211 nodos/s
+[190s] Nodos explorados: 146359 | Cola: 25 | Velocidad: 184 nodos/s
+[192s] Nodos explorados: 146759 | Cola: 13 | Velocidad: 199 nodos/s
+                                                                                
+=== Estadísticas ===
+Nodos explorados: 146930
+Tiempo de ejecución: 192949 ms
+Marcados únicos (por hash): 146930
+
+(Generación de DOT omitida para árbol con 146930 nodos)
+
+=== Métricas de Rendimiento ===
+Tiempo total (wall-clock): 192952 ms
+Nodos explorados: 146930
+
+Desglose de tiempo acumulado por operación (ms):
+(Los tiempos pueden exceder el total debido al paralelismo)
+  Thread submit:      4,07 ms (0,0% del acumulado)
+  Thread sync:        5,74 ms (0,0% del acumulado)
+  Subfiring work:   292,92 ms (0,2% del acumulado)
+  Merge:             43,47 ms (0,0% del acumulado)
+  Omega detection:  190149,20 ms (99,6% del acumulado)
+  Hash:             239,37 ms (0,1% del acumulado)
+  Visit check:      177,32 ms (0,1% del acumulado)
+
+Resumen:
+  Tiempo acumulado total:  190912,10 ms
+  Tiempo wall-clock:       192952,00 ms
+  Factor de paralelismo:   0,99x (acumulado/wall-clock)
+
+  Overhead de threads:       9,82 ms (0,0% del acumulado)
+  Trabajo real:            190902,28 ms (100,0% del acumulado)
+
+¡Proceso completado exitosamente!

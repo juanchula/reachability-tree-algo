@@ -1,0 +1,51 @@
+# java -cp /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/clases:/Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/lib/* CoverabilityTreeAlgorithm_v3_parent_pointer_instrumented /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json 1
+# codigo=0 wall_ms=14833.15
+Leyendo red de Petri desde: /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json
+Número de threads: 1
+
+Construyendo árbol de cobertura...
+
+[2s] Nodos explorados: 44277 | Cola: 221 | Velocidad: 0 nodos/s
+[4s] Nodos explorados: 69573 | Cola: 230 | Velocidad: 12648 nodos/s
+[6s] Nodos explorados: 89469 | Cola: 156 | Velocidad: 9948 nodos/s
+[8s] Nodos explorados: 107400 | Cola: 107 | Velocidad: 8965 nodos/s
+[10s] Nodos explorados: 121967 | Cola: 97 | Velocidad: 7283 nodos/s
+[12s] Nodos explorados: 135181 | Cola: 92 | Velocidad: 6607 nodos/s
+[14s] Nodos explorados: 143747 | Cola: 66 | Velocidad: 4283 nodos/s
+                                                                                
+=== Estadísticas ===
+Nodos explorados: 146930
+Tiempo de ejecución: 14607 ms
+Marcados únicos (por hash): 146930
+
+=== Métricas de Rendimiento ===
+Tiempo total (wall-clock): 14610 ms
+Nodos explorados: 146930
+
+Desglose de tiempo acumulado por operación (ms):
+(Los tiempos pueden exceder el total debido al paralelismo)
+  Thread submit:      2,58 ms (0,0% del acumulado)
+  Thread sync:        4,75 ms (0,0% del acumulado)
+  Subfiring work:   237,12 ms (1,9% del acumulado)
+  Merge:             41,30 ms (0,3% del acumulado)
+  Omega detection:  12169,00 ms (95,1% del acumulado)
+    └─ Early check:         7,00 ms (0,1% del omega)
+    └─ Loop overhead:     1190,50 ms (9,8% del omega, avg 1490,0 ancestors/node)
+    └─ Covering check:    3183,37 ms (26,2% del omega)
+    └─ Mark omega:         44,76 ms (0,4% del omega)
+    └─ Apply marks:        19,75 ms (0,2% del omega)
+    └─ Unmeasured:        7723,63 ms (63,5% del omega) [timing overhead, misc]
+  Hash:             226,03 ms (1,8% del acumulado)
+  Visit check:      115,31 ms (0,9% del acumulado)
+
+Resumen:
+  Tiempo acumulado total:  12796,10 ms
+  Tiempo wall-clock:       14610,00 ms
+  Factor de paralelismo:   0,88x (acumulado/wall-clock)
+
+  Overhead de threads:       7,33 ms (0,1% del acumulado)
+  Trabajo real:            12788,77 ms (99,9% del acumulado)
+
+(Generación de DOT omitida para árbol con 146930 nodos)
+
+¡Proceso completado exitosamente!

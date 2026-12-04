@@ -43,3 +43,6 @@ __pycache__/
 benchmark_results/
 coverability_tree_c/build/
 coverability_tree_c/covtree
+# binarios que genera make (dependen del sistema: no se versionan)
+coverability_tree_c/coverability_tree
+coverability_tree_c/v4c_arbol

@@ -33,6 +33,15 @@ acotados comparables.
   encuentra en `/Applications/nd.app/Contents/MacOS/bin/tina`; consulte la
   distribución oficial para instalarlo en otro entorno.
 
+Instalación de dependencias:
+
+```bash
+# macOS (Homebrew)
+xcode-select --install && brew install openjdk@17
+# Debian / Ubuntu
+sudo apt install build-essential default-jdk python3
+```
+
 ## Compilación
 
 ### Java v10
@@ -56,7 +65,14 @@ make
 
 Desde la raíz del repositorio, el binario queda en
 `coverability_tree_c/coverability_tree`. Vuelva a la raíz con `cd ..` antes de
-ejecutar los ejemplos siguientes.
+ejecutar los ejemplos siguientes. El binario depende del sistema y no se
+versiona: compílelo en cada máquina.
+
+`make arbol` compila además `coverability_tree_c/v4c_arbol`
+(`tools/v4c_arbol.c`): corre el mismo algoritmo y, al terminar, imprime cada
+nodo del árbol con su padre, la transición que lo generó y su marcado
+(`TREE_NODE id=… parent=… transition=… marking=[…]`, con `w` para ω). Es la
+herramienta que usa la demo de la defensa para dibujar el árbol.
 
 ## Ejecución
 
@@ -130,13 +146,25 @@ sola corrida incluyen condiciones distintas y no constituyen una comparación
 de rendimiento. Otros `benchmark*.sh` son históricos; no se han verificado aquí
 como una suite automática completa.
 
+## Plataformas verificadas
+
+| Sistema | Compilador y JDK | Qué se comprobó |
+|---|---|---|
+| macOS 27 (Apple M4) | Apple clang 21, Java 17 | `make`, `make arbol`, `javac`, `tests/smoke_v4.py` y las campañas de `docs/evidence/` |
+| Debian 13 (contenedor arm64, 4-12-2026) | gcc 14.2, OpenJDK 21 | `make`, `make arbol`, `javac` de v10, `net_3_omega.json` con 146.930 nodos en C y en Java, `tests/smoke_v4.py` |
+
+En Debian, la salida de Java muestra bien los acentos solo con una configuración
+regional UTF-8 (por ejemplo `LANG=C.UTF-8`).
+
 ## Límites conocidos
 
 - Java v10 y C deduplican por hash, sin comparar el vector completo al detectar
   coincidencias: una colisión puede descartar un marcado distinto.
 - En C la tabla de visitados tiene 100.000 buckets fijos y usa listas encadenadas;
-  no se redimensiona. El árbol sí se redimensiona. El comportamiento con grandes redes requiere
-  pruebas específicas; no extrapolar desde `net_2.json`.
+  no se redimensiona. El árbol sí se redimensiona. El 4-12-2026 se probó compilar una copia con
+  4.000.000 de buckets: en `net_3_omega.json` (146.930 nodos) y en una S3PR de 249.900 estados los
+  tiempos no cambiaron (menos de un 2 %). Para redes de millones de estados no hay medición
+  (evidencia en el repositorio de la tesis, `overleaf/docs/evidence/campania-tabla-visitados-20261204`).
 - Las comparaciones documentadas son sobre redes y herramientas concretas;
   igualdad de conteos no demuestra equivalencia general. El tratamiento de ω
   no cuenta aquí con una demostración formal completa.
@@ -159,6 +187,7 @@ como una suite automática completa.
 ├── coverability_tree_c/            # Implementación C final
 │   ├── src/                        # main.c, algorithm.c, thread_pool.c, ...
 │   ├── include/coverability_tree.h
+│   ├── tools/v4c_arbol.c           # Sonda que imprime el árbol (make arbol)
 │   └── Makefile
 ├── nets/                           # Redes de prueba
 ├── lib/                            # Jackson + Guava
@@ -169,13 +198,14 @@ como una suite automática completa.
 ├── docs/
 │   ├── internals/                  # Análisis, notas, bitácoras (no canónicas)
 │   └── evidence/                   # Evidencia cruda de campañas
-└── coverability_tree_c/coverability_tree  # Binario compilado
 ```
 
 ## Documentación adicional
 
 - [`BENCHMARK.md`](BENCHMARK.md) — documentación de los scripts de benchmark.
 - [`docs/evidence/`](docs/evidence/) — evidencia cruda de campañas comparativas.
+- [`docs/evidence/campania-hilos-20261204/`](docs/evidence/campania-hilos-20261204/README.md) —
+  hilos medidos de nuevo con 10 corridas por configuración (posterior al informe).
 - [`docs/internals/`](docs/internals/README.md) — análisis, notas y bitácoras
   internas de desarrollo. **No canónicas**; ver la tesis para la narrativa
   definitiva.

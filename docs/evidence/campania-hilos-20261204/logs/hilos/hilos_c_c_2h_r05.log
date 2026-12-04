@@ -1,0 +1,34 @@
+# /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/coverability_tree_c/coverability_tree /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json 2 100
+# codigo=0 wall_ms=876.10
+VERSION 10: Batch-Based Parallel Implementation (C)
+Leyendo red de Petri desde: /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json
+Threads utilizados: 2
+Batch size: 100
+Red cargada: 8 plazas, 6 transiciones
+
+Construyendo árbol de cobertura...
+Batches: 100, Nodes: 9237, Queue: 177
+Batches: 200, Nodes: 19262, Queue: 202
+Batches: 300, Nodes: 29289, Queue: 229
+Batches: 400, Nodes: 39279, Queue: 219
+Batches: 500, Nodes: 49313, Queue: 253
+Batches: 600, Nodes: 59309, Queue: 249
+Batches: 700, Nodes: 69292, Queue: 232
+Batches: 800, Nodes: 79282, Queue: 222
+Batches: 900, Nodes: 89233, Queue: 173
+Batches: 1000, Nodes: 99197, Queue: 137
+Batches: 1100, Nodes: 109165, Queue: 105
+Batches: 1200, Nodes: 118894, Queue: 94
+Batches: 1300, Nodes: 127576, Queue: 69
+Batches: 1400, Nodes: 133900, Queue: 74
+Batches: 1500, Nodes: 142845, Queue: 70
+Batches: 1600, Nodes: 146829, Queue: 9
+
+=== Estadísticas ===
+Nodos explorados: 146930
+Tiempo de ejecución: 828 ms
+Marcados únicos (por hash): 146930
+Total batches: 1631
+Avg markings/batch: 90.1
+
+¡Proceso completado exitosamente!

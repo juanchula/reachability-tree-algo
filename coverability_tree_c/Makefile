@@ -32,9 +32,15 @@ $(TARGET): $(OBJECTS)
 $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
+# Sonda que imprime el árbol completo (mismo algoritmo, sin main.c)
+ARBOL = v4c_arbol
+arbol: $(BUILD_DIR) $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS))
+	$(CC) $(CFLAGS) $(filter-out $(BUILD_DIR)/main.o,$(OBJECTS)) tools/v4c_arbol.c -o $(ARBOL) $(LDFLAGS)
+	@echo "Build complete: $(ARBOL)"
+
 # Clean build artifacts
 clean:
-	rm -rf $(BUILD_DIR) $(TARGET)
+	rm -rf $(BUILD_DIR) $(TARGET) $(ARBOL)
 	@echo "Clean complete"
 
 # Run with default network
@@ -76,6 +82,7 @@ help:
 	@echo "Makefile targets:"
 	@echo "  all          - Build the project (default)"
 	@echo "  clean        - Remove build artifacts"
+	@echo "  arbol        - Build tools/v4c_arbol (prints every tree node)"
 	@echo "  run          - Build and run with default network"
 	@echo "  test-small   - Run with small test network"
 	@echo "  test-large   - Run with large test network"
@@ -83,4 +90,4 @@ help:
 	@echo "  debug        - Build with debug symbols"
 	@echo "  help         - Show this help message"
 
-.PHONY: all clean run test-small test-large benchmark debug help
+.PHONY: all clean arbol run test-small test-large benchmark debug help

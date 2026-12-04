@@ -1,0 +1,328 @@
+{
+ "maquina": {
+  "fecha": "2026-12-04T00:25:43",
+  "sistema": "macOS-27.0.1-arm64-arm-64bit",
+  "python": "3.9.6",
+  "nucleos_logicos": 10,
+  "cpu": "Apple M4",
+  "nucleos_p": 4,
+  "nucleos_e": 6,
+  "memoria_gib": 16.0
+ },
+ "build": {
+  "commit_v4": "299333b235811a4239c6eeba17fab4127dc23dcb",
+  "v4_con_cambios_sin_commit": false,
+  "c_binario": "build/fuente/coverability_tree_c/coverability_tree",
+  "cc": "/usr/bin/gcc",
+  "cc_version": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
+  "java_version": "java version \"17.0.14\" 2025-01-21 LTS",
+  "red": "nets/net_3_omega.json",
+  "red_sha256": "78a8043fd90111581121880689be60d641f65d0b861ed884492ef559427bdc44"
+ },
+ "carga": {
+  "inicio": {
+   "carga_1m": 44.24,
+   "carga_5m": 14.06,
+   "carga_15m": 7.21,
+   "procesos": [
+    {
+     "cpu_pct": 72.8,
+     "proceso": "Google Chrome Helper (Aperitif Renderer)"
+    },
+    {
+     "cpu_pct": 46.5,
+     "proceso": "WindowServer"
+    },
+    {
+     "cpu_pct": 30.9,
+     "proceso": "SiriSuggestionsBookkeepingService"
+    },
+    {
+     "cpu_pct": 17.6,
+     "proceso": "Google Chrome"
+    },
+    {
+     "cpu_pct": 14.6,
+     "proceso": "fairplaydeviceidentityd"
+    }
+   ]
+  },
+  "fin": {
+   "carga_1m": 4.85,
+   "carga_5m": 5.14,
+   "carga_15m": 5.55,
+   "procesos": [
+    {
+     "cpu_pct": 98.0,
+     "proceso": "Google Chrome Helper (Aperitif Renderer)"
+    },
+    {
+     "cpu_pct": 46.4,
+     "proceso": "WindowServer"
+    },
+    {
+     "cpu_pct": 9.8,
+     "proceso": "Google Chrome Helper (Aperitif Renderer)"
+    },
+    {
+     "cpu_pct": 8.3,
+     "proceso": "Google Chrome"
+    },
+    {
+     "cpu_pct": 3.8,
+     "proceso": "opencode.exe"
+    }
+   ]
+  }
+ },
+ "lote": 100,
+ "resumen": [
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 2,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 842.0,
+   "interno_min": 809,
+   "interno_max": 1123,
+   "reloj_mediana": 899.0,
+   "cuadro21_ms": null
+  },
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 4,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 671.5,
+   "interno_min": 650,
+   "interno_max": 844,
+   "reloj_mediana": 728.0,
+   "cuadro21_ms": 912
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 2,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1723.0,
+   "interno_min": 1452,
+   "interno_max": 2060,
+   "reloj_mediana": 1890.8,
+   "cuadro21_ms": 1687
+  },
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 10,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 648.5,
+   "interno_min": 614,
+   "interno_max": 723,
+   "reloj_mediana": 699.0,
+   "cuadro21_ms": null
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 10,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1109.0,
+   "interno_min": 1035,
+   "interno_max": 1659,
+   "reloj_mediana": 1267.3,
+   "cuadro21_ms": null
+  },
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 8,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 657.0,
+   "interno_min": 650,
+   "interno_max": 688,
+   "reloj_mediana": 706.2,
+   "cuadro21_ms": 857
+  },
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 16,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 773.0,
+   "interno_min": 693,
+   "interno_max": 1147,
+   "reloj_mediana": 831.6,
+   "cuadro21_ms": null
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 1,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 2882.5,
+   "interno_min": 2744,
+   "interno_max": 3157,
+   "reloj_mediana": 3045.6,
+   "cuadro21_ms": 1849
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 4,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1182.0,
+   "interno_min": 1084,
+   "interno_max": 1537,
+   "reloj_mediana": 1348.0,
+   "cuadro21_ms": 1598
+  },
+  {
+   "plan": "hilos",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 1,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1769.0,
+   "interno_min": 1702,
+   "interno_max": 1991,
+   "reloj_mediana": 1820.8,
+   "cuadro21_ms": 1249
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 8,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1064.0,
+   "interno_min": 1000,
+   "interno_max": 1418,
+   "reloj_mediana": 1209.4,
+   "cuadro21_ms": 1549
+  },
+  {
+   "plan": "hilos",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 16,
+   "corridas": 10,
+   "validas": 10,
+   "interno_mediana": 1126.5,
+   "interno_min": 1037,
+   "interno_max": 1378,
+   "reloj_mediana": 1275.4,
+   "cuadro21_ms": null
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v1",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 185342,
+   "interno_min": 175601,
+   "interno_max": 192949,
+   "reloj_mediana": 185491.5,
+   "cuadro21_ms": 178648
+  },
+  {
+   "plan": "serie",
+   "impl": "c",
+   "variante": "c",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 1657,
+   "interno_min": 1646,
+   "interno_max": 2011,
+   "reloj_mediana": 1799.5,
+   "cuadro21_ms": 1249
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v2",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 193786,
+   "interno_min": 176129,
+   "interno_max": 208841,
+   "reloj_mediana": 193945.4,
+   "cuadro21_ms": 177788
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v3",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 14106,
+   "interno_min": 13791,
+   "interno_max": 14607,
+   "reloj_mediana": 14222.6,
+   "cuadro21_ms": 25959
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v10",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 2630,
+   "interno_min": 2616,
+   "interno_max": 2880,
+   "reloj_mediana": 2755.5,
+   "cuadro21_ms": 1849
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v4",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 3325,
+   "interno_min": 3297,
+   "interno_max": 3531,
+   "reloj_mediana": 3535.5,
+   "cuadro21_ms": 5531
+  },
+  {
+   "plan": "serie",
+   "impl": "java",
+   "variante": "v5",
+   "hilos": 1,
+   "corridas": 3,
+   "validas": 3,
+   "interno_mediana": 2598,
+   "interno_min": 2348,
+   "interno_max": 2622,
+   "reloj_mediana": 2730.9,
+   "cuadro21_ms": 3441
+  }
+ ]
+}

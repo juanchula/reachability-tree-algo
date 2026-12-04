@@ -1,0 +1,19 @@
+# java -cp /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/clases:/Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/lib/* CoverabilityTreeAlgorithm_v10_batch_parallel /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json 4 100
+# codigo=0 wall_ms=1224.59
+VERSION 10: Batch-Based Parallel Implementation
+Leyendo red de Petri desde: /Volumes/Datos/juan-mac-mini-m4/PPS/2026/intentos/overleaf/docs/evidence/campania-hilos-20261204/build/fuente/nets/net_3_omega.json
+Threads utilizados: 4
+Batch size: 100
+
+Construyendo árbol de cobertura...
+
+=== Estadísticas ===
+Nodos explorados: 146930
+Tiempo de ejecución: 1084 ms
+Marcados únicos (por hash): 146930
+Threads utilizados: 4
+Batch size: 100
+Total batches: 1631
+Avg markings/batch: 90.08583690987125
+
+¡Proceso completado exitosamente!
