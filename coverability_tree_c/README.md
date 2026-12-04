@@ -331,7 +331,7 @@ For this specific workload (CPU-bound, large state space), **C wins** when engin
 
 ## 📝 License
 
-Same as parent project.
+MIT, like the rest of the repository (see [`../LICENSE`](../LICENSE)).
 
 ## 🙏 Acknowledgments
 

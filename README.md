@@ -219,4 +219,11 @@ regional UTF-8 (por ejemplo `LANG=C.UTF-8`).
 
 ## Licencia
 
-Uso académico. Para otros usos contactar al autor.
+MIT (ver [`LICENSE`](LICENSE)), © 2025-2026 Juan Ignacio Fernandez y Juan Pablo Saucedo Añez. Es la misma
+licencia de MinConVec, de Gabriel Valenzuela.
+
+Desarrollado como parte del Proyecto Integrador de Ingeniería en Computación de la Facultad de Ciencias
+Exactas, Físicas y Naturales (FCEFyN), Universidad Nacional de Córdoba.
+
+Los `.jar` de `lib/` (Jackson 2.15.2 y Guava 32.1.3) no están cubiertos por la licencia MIT: tienen licencia
+Apache 2.0 y conservan sus avisos dentro de cada archivo (`META-INF/LICENSE` y `META-INF/NOTICE`).
